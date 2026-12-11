@@ -1,0 +1,195 @@
+{
+  "controls": [
+    {
+      "height": 36,
+      "id": 1,
+      "width": 780,
+      "within_client": true,
+      "x": 32,
+      "y": 24
+    },
+    {
+      "height": 24,
+      "id": 2,
+      "width": 120,
+      "within_client": true,
+      "x": 48,
+      "y": 124
+    },
+    {
+      "height": 24,
+      "id": 3,
+      "width": 322,
+      "within_client": true,
+      "x": 48,
+      "y": 368
+    },
+    {
+      "height": 24,
+      "id": 4,
+      "width": 322,
+      "within_client": true,
+      "x": 434,
+      "y": 368
+    },
+    {
+      "height": 24,
+      "id": 5,
+      "width": 780,
+      "within_client": true,
+      "x": 32,
+      "y": 64
+    },
+    {
+      "height": 24,
+      "id": 401,
+      "width": 748,
+      "within_client": true,
+      "x": 48,
+      "y": 292
+    },
+    {
+      "height": 36,
+      "id": 101,
+      "width": 620,
+      "within_client": true,
+      "x": 48,
+      "y": 160
+    },
+    {
+      "height": 36,
+      "id": 102,
+      "width": 116,
+      "within_client": true,
+      "x": 680,
+      "y": 160
+    },
+    {
+      "height": 32,
+      "id": 103,
+      "width": 104,
+      "within_client": true,
+      "x": 48,
+      "y": 208
+    },
+    {
+      "height": 32,
+      "id": 104,
+      "width": 104,
+      "within_client": true,
+      "x": 164,
+      "y": 208
+    },
+    {
+      "height": 29,
+      "id": 105,
+      "width": 748,
+      "within_client": true,
+      "x": 48,
+      "y": 252
+    },
+    {
+      "height": 32,
+      "id": 106,
+      "width": 104,
+      "within_client": true,
+      "x": 280,
+      "y": 208
+    },
+    {
+      "height": 29,
+      "id": 201,
+      "width": 362,
+      "within_client": true,
+      "x": 48,
+      "y": 408
+    },
+    {
+      "height": 29,
+      "id": 202,
+      "width": 362,
+      "within_client": true,
+      "x": 434,
+      "y": 408
+    },
+    {
+      "height": 40,
+      "id": 301,
+      "width": 152,
+      "within_client": true,
+      "x": 620,
+      "y": 496
+    },
+    {
+      "height": 40,
+      "id": 302,
+      "width": 140,
+      "within_client": true,
+      "x": 32,
+      "y": 496
+    },
+    {
+      "height": 28,
+      "id": 110,
+      "width": 28,
+      "within_client": true,
+      "x": 768,
+      "y": 120
+    },
+    {
+      "height": 28,
+      "id": 210,
+      "width": 28,
+      "within_client": true,
+      "x": 382,
+      "y": 364
+    },
+    {
+      "height": 28,
+      "id": 211,
+      "width": 28,
+      "within_client": true,
+      "x": 768,
+      "y": 364
+    },
+    {
+      "height": 28,
+      "id": 310,
+      "width": 28,
+      "within_client": true,
+      "x": 784,
+      "y": 502
+    },
+    {
+      "height": 28,
+      "id": 311,
+      "width": 28,
+      "within_client": true,
+      "x": 180,
+      "y": 502
+    },
+    {
+      "height": 48,
+      "id": 400,
+      "width": 780,
+      "within_client": true,
+      "x": 32,
+      "y": 560
+    },
+    {
+      "height": 24,
+      "id": 500,
+      "width": 210,
+      "within_client": true,
+      "x": 32,
+      "y": 649
+    }
+  ],
+  "controls_within_client": true,
+  "dpi": 96,
+  "footer_text": "made by corsair",
+  "logo_enabled": false,
+  "text_choices": 14,
+  "voice_choices": 4,
+  "window_created": true
+}

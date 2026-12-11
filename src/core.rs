@@ -1,0 +1,568 @@
+use crate::{build_config::*, pak};
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+use std::os::windows::{
+    ffi::OsStrExt,
+    fs::{MetadataExt, OpenOptionsExt},
+};
+use std::{
+    fs::{self, File, OpenOptions},
+    io::Write,
+    path::{Path, PathBuf},
+    time::{SystemTime, UNIX_EPOCH},
+};
+use windows_sys::Win32::{
+    Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
+    Storage::FileSystem::{MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH, MoveFileExW},
+    System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    },
+};
+
+const STATE_DIR: &str = "S1Game/Saved/FateLanguageTool";
+const SETTINGS: [&str; 4] = [
+    "localstorage.json",
+    "Config/Windows/GameUserSettings.ini",
+    "Windows/GenericUserSetting.ini",
+    "Windows/GenericVoiceSetting.ini",
+];
+pub fn wide(s: impl AsRef<std::ffi::OsStr>) -> Vec<u16> {
+    s.as_ref().encode_wide().chain(Some(0)).collect()
+}
+pub fn display(path: &Path) -> String {
+    path.to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .to_owned()
+}
+pub fn normalize(path: &Path) -> Result<PathBuf> {
+    let start = if path.is_file() {
+        path.parent().unwrap_or(path)
+    } else {
+        path
+    };
+    let mut cur = Some(start);
+    for _ in 0..6 {
+        if let Some(p) = cur {
+            if p.join("S1Game/Binaries/Win64/S1Game-Win64-Shipping.exe")
+                .is_file()
+                && p.join("S1Game/Content/Paks").is_dir()
+            {
+                return fs::canonicalize(p).context("게임 경로를 확인할 수 없습니다.");
+            }
+            cur = p.parent();
+        }
+    }
+    bail!(
+        "Fate Trigger 설치 폴더가 아닙니다. FateTrigger.exe 또는 S1Game 폴더가 있는 위치를 선택하세요."
+    )
+}
+pub fn running_game() -> Result<Vec<u32>> {
+    unsafe {
+        let snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        ensure!(
+            snap != INVALID_HANDLE_VALUE,
+            "실행 중인 게임을 확인할 수 없습니다."
+        );
+        let mut e: PROCESSENTRY32W = std::mem::zeroed();
+        e.dwSize = std::mem::size_of::<PROCESSENTRY32W>() as u32;
+        let mut ok = Process32FirstW(snap, &mut e);
+        let mut ids = Vec::new();
+        while ok != 0 {
+            let n = e
+                .szExeFile
+                .iter()
+                .position(|c| *c == 0)
+                .unwrap_or(e.szExeFile.len());
+            let name = String::from_utf16_lossy(&e.szExeFile[..n]);
+            if name.eq_ignore_ascii_case("S1Game-Win64-Shipping.exe")
+                || name.eq_ignore_ascii_case("FateTrigger.exe")
+            {
+                ids.push(e.th32ProcessID);
+            }
+            ok = Process32NextW(snap, &mut e);
+        }
+        CloseHandle(snap);
+        Ok(ids)
+    }
+}
+fn stopped() -> Result<()> {
+    ensure!(
+        running_game()?.is_empty(),
+        "게임을 완전히 종료한 뒤 적용 또는 복구하세요."
+    );
+    Ok(())
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Info {
+    pub root: PathBuf,
+    pub version: String,
+    pub repo_build_id: String,
+    pub changelist: u64,
+    pub pak_count: usize,
+    pub current_text: Option<String>,
+    pub current_voice: Option<String>,
+    pub overlay_present: bool,
+    pub tool_managed: bool,
+}
+pub fn inspect(path: &Path) -> Result<Info> {
+    let root = normalize(path)?;
+    validate(&root)?;
+    let state = read_state(&root)?;
+    let active = state.as_ref().filter(|s| !s.restored);
+    let (version, repo_build_id, changelist) = installed_metadata(&root);
+    Ok(Info {
+        root: root.clone(),
+        version,
+        repo_build_id,
+        changelist,
+        pak_count: pak_files(&root)?.len(),
+        current_text: active.map(|s| s.text.clone()),
+        current_voice: active.map(|s| s.voice.clone()),
+        overlay_present: overlay(&root).exists(),
+        tool_managed: active.is_some(),
+    })
+}
+pub fn pak_files(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(root.join("S1Game/Content/Paks"))? {
+        let entry = entry?;
+        let path = entry.path();
+        if entry.file_type()?.is_file()
+            && path
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("pak"))
+            && !entry.file_name().eq_ignore_ascii_case(OVERLAY)
+        {
+            files.push(path);
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+pub fn validate(root: &Path) -> Result<()> {
+    let exe = root.join("S1Game/Binaries/Win64/S1Game-Win64-Shipping.exe");
+    ensure!(
+        File::open(exe)?.metadata()?.len() > 0,
+        "게임 실행 파일이 비어 있습니다."
+    );
+    let paks = pak_files(root)?;
+    ensure!(!paks.is_empty(), "게임 PAK 파일을 찾지 못했습니다.");
+    for path in paks {
+        ensure!(
+            File::open(&path)?.metadata()?.len() > 0,
+            "빈 게임 파일입니다: {}",
+            display(&path)
+        );
+    }
+    Ok(())
+}
+fn installed_metadata(root: &Path) -> (String, String, u64) {
+    let version = fs::read_to_string(root.join("S1Game/LocalVersion.txt"))
+        .ok()
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| "알 수 없음".into());
+    let rail = fs::read(root.join("rail_files/rail_game_build_info.dat"))
+        .ok()
+        .and_then(|b| serde_json::from_slice::<serde_json::Value>(&b).ok())
+        .unwrap_or_default();
+    let repo = rail["repo_build_id"]
+        .as_str()
+        .map(str::to_owned)
+        .or_else(|| rail["repo_build_id"].as_u64().map(|n| n.to_string()))
+        .unwrap_or_else(|| "알 수 없음".into());
+    (
+        version,
+        repo,
+        rail["changelist"].as_u64().unwrap_or_default(),
+    )
+}
+pub fn overlay(root: &Path) -> PathBuf {
+    root.join("S1Game/Content/Paks").join(OVERLAY)
+}
+fn directory(root: &Path) -> PathBuf {
+    root.join(STATE_DIR)
+}
+fn no_reparse(root: &Path, path: &Path) -> Result<()> {
+    ensure!(path.starts_with(root), "허용한 게임 경로 밖의 작업입니다.");
+    let rel = path.strip_prefix(root)?;
+    let mut p = root.to_owned();
+    for c in rel.components() {
+        ensure!(
+            matches!(c, std::path::Component::Normal(_)),
+            "잘못된 상대 경로입니다."
+        );
+        p.push(c);
+        if let Ok(m) = fs::symlink_metadata(&p) {
+            ensure!(
+                m.file_attributes() & 0x400 == 0,
+                "연결 또는 재분석 지점에는 쓰지 않습니다: {}",
+                display(&p)
+            );
+        }
+    }
+    Ok(())
+}
+fn ensure_dir(root: &Path, path: &Path) -> Result<()> {
+    no_reparse(root, path)?;
+    fs::create_dir_all(path)
+        .context("백업 폴더를 만들 수 없습니다. 설치 폴더 쓰기 권한을 확인하세요.")?;
+    no_reparse(root, path)
+}
+fn lock(root: &Path) -> Result<File> {
+    let d = directory(root);
+    ensure_dir(root, &d)?;
+    OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .share_mode(0)
+        .open(d.join("operation.lock"))
+        .context("다른 언어 설정 작업이 진행 중이거나 폴더 권한이 없습니다.")
+}
+fn stamp() -> String {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    format!(
+        "{}-{}-{}",
+        SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_nanos(),
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
+}
+fn atomic_write(root: &Path, path: &Path, data: &[u8]) -> Result<()> {
+    no_reparse(root, path)?;
+    let temp = path.with_extension(format!("tmp-{}", stamp()));
+    no_reparse(root, &temp)?;
+    let result = (|| -> Result<()> {
+        let mut f = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&temp)
+            .context("임시 파일을 만들 수 없습니다. 쓰기 권한을 확인하세요.")?;
+        f.write_all(data)?;
+        f.sync_all()?;
+        drop(f);
+        ensure!(fs::read(&temp)? == data, "쓰기 검증 실패");
+        let ok = unsafe {
+            MoveFileExW(
+                wide(&temp).as_ptr(),
+                wide(path).as_ptr(),
+                MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
+            )
+        };
+        ensure!(
+            ok != 0,
+            "파일 교체 실패: {}",
+            std::io::Error::last_os_error()
+        );
+        Ok(())
+    })();
+    if temp.exists() {
+        let _ = fs::remove_file(&temp);
+    }
+    result
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct State {
+    pub schema: u32,
+    pub backup_id: String,
+    pub baseline_sha256: Option<String>,
+    pub installed_sha256: String,
+    pub previous_sha256: Option<String>,
+    pub text: String,
+    pub voice: String,
+    pub pending: bool,
+    pub restored: bool,
+}
+fn read_state(root: &Path) -> Result<Option<State>> {
+    let p = directory(root).join("state.json");
+    match fs::read(&p) {
+        Ok(b) => {
+            let s: State = serde_json::from_slice(&b)
+                .context("설정 기록을 읽을 수 없습니다. 기존 파일을 덮어쓰지 않습니다.")?;
+            ensure!(
+                s.schema == 1
+                    && s.backup_id.len() < 80
+                    && s.backup_id.chars().all(|c| c.is_ascii_digit() || c == '-'),
+                "설정 기록 형식이 올바르지 않습니다."
+            );
+            Ok(Some(s))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+fn save_state(root: &Path, state: &State) -> Result<()> {
+    atomic_write(
+        root,
+        &directory(root).join("state.json"),
+        &serde_json::to_vec_pretty(state)?,
+    )
+}
+pub fn apply(path: &Path, text: &str, voice: &str) -> Result<Info> {
+    stopped()?;
+    let root = normalize(path)?;
+    let _guard = lock(&root)?;
+    validate(&root)?;
+    let bytes = pak::make_pak(text, voice)?;
+    let dest = overlay(&root);
+    no_reparse(&root, &dest)?;
+    let current = if dest.exists() {
+        Some(fs::read(&dest)?)
+    } else {
+        None
+    };
+    let old_state = read_state(&root)?;
+    if let Some(b) = &current {
+        let h = pak::sha256(b);
+        let owned = old_state.as_ref().is_some_and(|s| {
+            !s.restored && (s.installed_sha256 == h || s.previous_sha256.as_ref() == Some(&h))
+        });
+        ensure!(
+            owned || pak::known_overlay(b)?,
+            "알 수 없는 추가 PAK가 있습니다. 기존 파일을 자동으로 덮어쓰지 않습니다."
+        );
+    }
+    let mut state = if let Some(s) = old_state.as_ref().filter(|s| !s.restored) {
+        s.clone()
+    } else {
+        let id = stamp();
+        let backup = directory(&root).join("backups").join(&id);
+        ensure_dir(&root, &backup)?;
+        if let Some(b) = &current {
+            atomic_write(&root, &backup.join("previous_overlay.pak"), b)?;
+        }
+        for rel in SETTINGS {
+            let src = root.join("S1Game/Saved").join(rel);
+            if src.is_file() {
+                let dst = backup.join("settings").join(rel);
+                ensure_dir(&root, dst.parent().unwrap())?;
+                atomic_write(&root, &dst, &fs::read(src)?)?;
+            }
+        }
+        State {
+            schema: 1,
+            backup_id: id,
+            baseline_sha256: current.as_ref().map(|b| pak::sha256(b)),
+            installed_sha256: String::new(),
+            previous_sha256: None,
+            text: text.into(),
+            voice: voice.into(),
+            pending: false,
+            restored: false,
+        }
+    };
+    // Persist a recovery journal before replacing the overlay. Either known hash is recoverable after a crash.
+    state.previous_sha256 = current.as_ref().map(|b| pak::sha256(b));
+    state.installed_sha256 = pak::sha256(&bytes);
+    state.text = text.into();
+    state.voice = voice.into();
+    state.pending = true;
+    state.restored = false;
+    stopped()?;
+    save_state(&root, &state)?;
+    if let Err(e) = atomic_write(&root, &dest, &bytes) {
+        if let Some(old) = &old_state {
+            let _ = save_state(&root, old);
+        }
+        return Err(e);
+    }
+    state.pending = false;
+    state.previous_sha256 = None;
+    save_state(&root, &state)?;
+    ensure!(fs::read(&dest)? == bytes, "적용 파일 재검증 실패");
+    #[cfg(not(test))]
+    remember(&root);
+    let (version, repo_build_id, changelist) = installed_metadata(&root);
+    let pak_count = pak_files(&root)?.len();
+    Ok(Info {
+        root,
+        version,
+        repo_build_id,
+        changelist,
+        pak_count,
+        current_text: Some(text.into()),
+        current_voice: Some(voice.into()),
+        overlay_present: true,
+        tool_managed: true,
+    })
+}
+pub fn restore(path: &Path) -> Result<()> {
+    stopped()?;
+    let root = normalize(path)?;
+    let _guard = lock(&root)?;
+    let mut state = read_state(&root)?.context("이 프로그램으로 적용한 기록이 없습니다.")?;
+    ensure!(!state.restored, "이미 복구된 상태입니다.");
+    let dest = overlay(&root);
+    no_reparse(&root, &dest)?;
+    if dest.exists() {
+        let h = pak::sha256(&fs::read(&dest)?);
+        ensure!(
+            h == state.installed_sha256 || state.previous_sha256.as_ref() == Some(&h),
+            "적용 후 추가 PAK가 변경되었습니다. 자동 삭제하지 않습니다."
+        );
+    }
+    stopped()?;
+    if let Some(expected) = &state.baseline_sha256 {
+        let source = directory(&root)
+            .join("backups")
+            .join(&state.backup_id)
+            .join("previous_overlay.pak");
+        no_reparse(&root, &source)?;
+        let b = fs::read(source).context("적용 전 백업 파일을 찾을 수 없습니다.")?;
+        ensure!(&pak::sha256(&b) == expected, "백업 무결성 오류");
+        atomic_write(&root, &dest, &b)?;
+    } else if dest.exists() {
+        fs::remove_file(&dest).context("추가 PAK를 제거할 수 없습니다.")?;
+    }
+    state.restored = true;
+    state.pending = false;
+    save_state(&root, &state)?;
+    Ok(())
+}
+fn prefs() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
+        .map(|p| PathBuf::from(p).join("FateLanguageTool/last_path.json"))
+}
+pub fn remembered() -> Option<PathBuf> {
+    let b = fs::read(prefs()?).ok()?;
+    serde_json::from_slice::<PathBuf>(&b).ok()
+}
+#[cfg(not(test))]
+fn remember(root: &Path) {
+    if let Some(p) = prefs() {
+        let _ = fs::create_dir_all(p.parent().unwrap());
+        if let Ok(b) = serde_json::to_vec(root) {
+            let _ = fs::write(p, b);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn fixture() -> PathBuf {
+        let p = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target/test-scratch")
+            .join(stamp());
+        fs::create_dir_all(&p).unwrap();
+        fs::canonicalize(p).unwrap()
+    }
+    fn game_fixture() -> PathBuf {
+        let root = fixture();
+        fs::create_dir_all(root.join("S1Game/Binaries/Win64")).unwrap();
+        fs::create_dir_all(root.join("S1Game/Content/Paks")).unwrap();
+        fs::write(
+            root.join("S1Game/Binaries/Win64/S1Game-Win64-Shipping.exe"),
+            b"changed executable",
+        )
+        .unwrap();
+        fs::write(
+            root.join("S1Game/Content/Paks/new-version.pak"),
+            b"changed original archive",
+        )
+        .unwrap();
+        root
+    }
+    #[test]
+    fn accepts_changed_build_without_original_hash_gate() {
+        let root = game_fixture();
+        fs::write(root.join("S1Game/LocalVersion.txt"), "99.8.7").unwrap();
+        fs::create_dir_all(root.join("rail_files")).unwrap();
+        fs::write(
+            root.join("rail_files/rail_game_build_info.dat"),
+            br#"{"repo_build_id":"999999"}"#,
+        )
+        .unwrap();
+        let info = inspect(&root).unwrap();
+        assert_eq!(info.version, "99.8.7");
+        assert_eq!(info.repo_build_id, "999999");
+        assert_eq!(info.pak_count, 1);
+    }
+    #[test]
+    fn metadata_is_optional_and_empty_files_rejected() {
+        let root = game_fixture();
+        assert_eq!(inspect(&root).unwrap().version, "알 수 없음");
+        fs::write(root.join("S1Game/Content/Paks/new-version.pak"), b"").unwrap();
+        assert!(validate(&root).is_err());
+    }
+    #[test]
+    fn changed_build_apply_update_restore() {
+        let root = game_fixture();
+        fs::write(root.join("S1Game/LocalVersion.txt"), "99.8.7").unwrap();
+        let original = root.join("S1Game/Content/Paks/new-version.pak");
+        let before = fs::read(&original).unwrap();
+        let info = apply(&root, "ko-KR", "ja").unwrap();
+        assert_eq!(info.version, "99.8.7");
+        assert!(info.tool_managed);
+        assert_eq!(
+            fs::read(overlay(&root)).unwrap(),
+            pak::make_pak("ko-KR", "ja").unwrap()
+        );
+        apply(&root, "en-US", "ko").unwrap();
+        assert_eq!(inspect(&root).unwrap().current_voice.as_deref(), Some("ko"));
+        restore(&root).unwrap();
+        assert!(!overlay(&root).exists());
+        assert_eq!(fs::read(original).unwrap(), before);
+    }
+    #[test]
+    fn atomic_replace_verified() {
+        let root = fixture();
+        let f = root.join("owned.bin");
+        atomic_write(&root, &f, b"before").unwrap();
+        atomic_write(&root, &f, b"after").unwrap();
+        assert_eq!(fs::read(&f).unwrap(), b"after");
+        assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+    }
+    #[test]
+    fn refuses_outside_path() {
+        let root = fixture();
+        assert!(no_reparse(&root, &root.join("../escape.bin")).is_err());
+        assert!(no_reparse(&root, Path::new(r"C:\escape.bin")).is_err());
+    }
+    #[test]
+    fn rejects_untrusted_backup_path() {
+        let root = fixture();
+        let dir = directory(&root);
+        fs::create_dir_all(&dir).unwrap();
+        let s = State {
+            schema: 1,
+            backup_id: "../../outside".into(),
+            baseline_sha256: None,
+            installed_sha256: "x".into(),
+            previous_sha256: None,
+            text: "ko-KR".into(),
+            voice: "ja".into(),
+            pending: true,
+            restored: false,
+        };
+        fs::write(dir.join("state.json"), serde_json::to_vec(&s).unwrap()).unwrap();
+        assert!(read_state(&root).is_err());
+    }
+    #[test]
+    fn saves_recovery_journal() {
+        let root = fixture();
+        ensure_dir(&root, &directory(&root)).unwrap();
+        let s = State {
+            schema: 1,
+            backup_id: "123-456".into(),
+            baseline_sha256: Some("old".into()),
+            installed_sha256: "new".into(),
+            previous_sha256: Some("old".into()),
+            text: "ko-KR".into(),
+            voice: "ja".into(),
+            pending: true,
+            restored: false,
+        };
+        save_state(&root, &s).unwrap();
+        let got = read_state(&root).unwrap().unwrap();
+        assert!(got.pending);
+        assert_eq!(got.previous_sha256.as_deref(), Some("old"));
+    }
+}

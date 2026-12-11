@@ -1,0 +1,8 @@
+* text=auto eol=lf
+*.rs text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.py text eol=lf
+*.luac binary
+THIRD_PARTY_NOTICES.txt whitespace=-trailing-space,-blank-at-eof

@@ -1,0 +1,7 @@
+{
+  "native_rust_apply_passed": true,
+  "installed_profile_matched_known_pak": true,
+  "restore_recovered_previous_overlay_byte_for_byte": true,
+  "settings_files_unchanged": true,
+  "game_started_for_this_test": false
+}

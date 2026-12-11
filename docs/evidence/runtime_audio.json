@@ -1,0 +1,11 @@
+{
+  "state": "native_culture_japanese_but_no_positive_voice_event",
+  "last_native_audio_culture": "Japanese",
+  "last_audio_asset_group": "ja-JP",
+  "native_audio_probe_succeeded": true,
+  "positive_voice_playing_ids": 0,
+  "actual_audio_language_listening_verified": false,
+  "native_audio_culture_runtime_verified": true,
+  "audible_dialogue_verified": false,
+  "launch_error_root_cause_confirmed": false
+}

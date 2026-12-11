@@ -1,0 +1,399 @@
+{
+  "profiles_independently_unpacked": 56,
+  "lua_bytecode_cases_passed": 112,
+  "target_game_runtime_not_executed": true,
+  "profiles": [
+    {
+      "text": "ko-KR",
+      "voice": "ja",
+      "pak_sha256": "9a493fa3e6d56b628b6cae2e57ebeab7bcbb45de67a54a04946f72003609ed66",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ko-KR",
+      "voice": "ko",
+      "pak_sha256": "b59a69da6234870f2ad5963576c5c9603f0b5269fddd43687ec006baa135c2fe",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ko-KR",
+      "voice": "en",
+      "pak_sha256": "232b395d3bc1071df6fb2e2b559967361c481c0db36a91df78314b76ea16f0c2",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ko-KR",
+      "voice": "zh-Hans",
+      "pak_sha256": "c553ea009b7d0697797a870669570bad0f9101f7630e0bd94dcfac919b2b3ffa",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "en-US",
+      "voice": "ja",
+      "pak_sha256": "bd376a554e419b1b589f7e39ba016c63c7e1a4416e74a038709fbf752611bab8",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "en-US",
+      "voice": "ko",
+      "pak_sha256": "7de04642975226fb73f8b89776dd6c2b36ee69d8dc1a74239cb0563e851d31ea",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "en-US",
+      "voice": "en",
+      "pak_sha256": "84db077c0ada04ca6210585861f746f16372f97679397730fc6cfa5ed1aa9b72",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "en-US",
+      "voice": "zh-Hans",
+      "pak_sha256": "b99a0de576cdefe6f72b253fa76482e2d19778a660bffc3c480bae134125d716",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ja-JP",
+      "voice": "ja",
+      "pak_sha256": "9eccf9ab1879c1f94c8526be84d767d9516f665d227a56925ed31bda37473bed",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ja-JP",
+      "voice": "ko",
+      "pak_sha256": "6daab72b748dbe8aee75274c5ef92ba6b0e66859c604b4afb8e055c04213986b",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ja-JP",
+      "voice": "en",
+      "pak_sha256": "9c8d1ad4d82c6cd3f87c439f085724b5ec60ef69e8161c6538f9d8be6d040423",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ja-JP",
+      "voice": "zh-Hans",
+      "pak_sha256": "38fa5a14eab5cda2d679be286ce166035fdde0ad5e7b5e35ee64e752a1fab9a2",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "zh-Hans",
+      "voice": "ja",
+      "pak_sha256": "16ff4dd546341d73d1ff64d69995d8047e05a1a5f8aae1ea3bbdbcb086caf239",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "zh-Hans",
+      "voice": "ko",
+      "pak_sha256": "5cb690381e96059d6075db641f3cf930f2ac348b6725f3055704210f0468653f",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "zh-Hans",
+      "voice": "en",
+      "pak_sha256": "1b42625987c63cac1b67d834cdbd3381d8cb5dace05adf80c48b59ff3cc0147a",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "zh-Hans",
+      "voice": "zh-Hans",
+      "pak_sha256": "f3f770f7912bfdb0e03693ded77b689182bffc58d699012794c9028c23d94d25",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "zh-Hant",
+      "voice": "ja",
+      "pak_sha256": "3660d22cfd0091d9ae07768a67d6f0b2e49f564ce1325c97a31bc9709950e74c",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "zh-Hant",
+      "voice": "ko",
+      "pak_sha256": "2a49aab46dbb58c701017ef489dfc5022c00f75b2950370ca04fedb01e6de5e8",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "zh-Hant",
+      "voice": "en",
+      "pak_sha256": "7f4a2eeb57404fe582778b46ae9960257dbede59e9c1c4b9d273c944beac8632",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "zh-Hant",
+      "voice": "zh-Hans",
+      "pak_sha256": "db0ff0446e689c668663198efac9c9fbc993c054f7f3646130e7c333e6158d64",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "de-DE",
+      "voice": "ja",
+      "pak_sha256": "291ab0c364bf30684600291f066a85e8f6bba338eb6e76f8bcb67e223599f0c8",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "de-DE",
+      "voice": "ko",
+      "pak_sha256": "1e8bd65bb10d4f65c14f5647a8a1b859b444794651187ec79513162cb8a2fe31",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "de-DE",
+      "voice": "en",
+      "pak_sha256": "583342ca4745a3a0ff367b1c3a082c642c8eb786ca2ec218a360b50843484704",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "de-DE",
+      "voice": "zh-Hans",
+      "pak_sha256": "b46aa82f9bd995d83e6b139c83f738e4dfa534a4811a864d465d27c1968851f1",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "fr-FR",
+      "voice": "ja",
+      "pak_sha256": "6efc59956ed64ec5d2f325861c61b2a32ac6300369b2aed4e1e55f462032f376",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "fr-FR",
+      "voice": "ko",
+      "pak_sha256": "00a960afb1be73bd5b85ea76700aa6e1ff56c602ef1d482e1ac1cf16f6edce6f",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "fr-FR",
+      "voice": "en",
+      "pak_sha256": "2d1743031a00fae31c538535bb7be072c8a929fdf4b847529fe9c66aa7c3f727",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "fr-FR",
+      "voice": "zh-Hans",
+      "pak_sha256": "b3dfc444f67ae18ce5329ba18d487c5c02665d43acb0845bdd13d822787289a2",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "it-IT",
+      "voice": "ja",
+      "pak_sha256": "47fb9d36d4a7061696e97411e25792eb4bbed26b45b88f9c99e277412a8cf6f5",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "it-IT",
+      "voice": "ko",
+      "pak_sha256": "ef7c992e9c514c2c7d6000ae3af130407bd653b6c66267a9230185f1f197f3aa",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "it-IT",
+      "voice": "en",
+      "pak_sha256": "63c9dafda3af0d26d6255492df431c1f119c2a788fcb930de87dae75d82ce8d2",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "it-IT",
+      "voice": "zh-Hans",
+      "pak_sha256": "65961cfb86fad72baf15a0c86e0e0028b76843e007b5767473760fc418fdf7d3",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "es-ES",
+      "voice": "ja",
+      "pak_sha256": "0ddfd49a183d01e29cea99a4c8baab825dbc095854813d657c4fd9279f612d1b",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "es-ES",
+      "voice": "ko",
+      "pak_sha256": "cf9660e85cb5f6afdd2fc0beba1ad37a0f637167b35fbf1d3c65dc0fe2cbf6e8",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "es-ES",
+      "voice": "en",
+      "pak_sha256": "62c7b626a05c8ac8199522e3521555143846f487cb9ec639e66d058da6c83cdc",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "es-ES",
+      "voice": "zh-Hans",
+      "pak_sha256": "f668f6c0d112e2cbd158bbec3024e40ebe30be7846eee572467c84b372c793e3",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "es-MX",
+      "voice": "ja",
+      "pak_sha256": "01851cca1b34177f0c2acc2d78770b40f92dc18828d0b1923e34def393c9ceb3",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "es-MX",
+      "voice": "ko",
+      "pak_sha256": "dbc27eed383c61973f334e1bf110da8cf15bcb0ed47c0d19082f83fb083ae79b",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "es-MX",
+      "voice": "en",
+      "pak_sha256": "82b59a928578658a0577dcc527033a211429351cc2a516ffa8fcaac35fc99d24",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "es-MX",
+      "voice": "zh-Hans",
+      "pak_sha256": "a5110a9fa556d31df85875919a4158a0c88602a0d3e3c20ea8f5faa81cef4196",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "pt-BR",
+      "voice": "ja",
+      "pak_sha256": "bf447eed88fba38b62f880592f014801e8a5dcc7800ee584dd2286456d1feeb9",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "pt-BR",
+      "voice": "ko",
+      "pak_sha256": "0d73fee2aa969d62d9df456ea071567485ee122a002ed6955a0b5ccceee7667b",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "pt-BR",
+      "voice": "en",
+      "pak_sha256": "1e61f73946e9362057f9ac931c9cc6b686baf482ea9ee3bcbae0e6361c24a980",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "pt-BR",
+      "voice": "zh-Hans",
+      "pak_sha256": "af833c74eeb7032ed12f547f604b66cdbcf43cd70ebf4980c716a3c9fd48631f",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ru-RU",
+      "voice": "ja",
+      "pak_sha256": "a632177fb5efd7fa6814546eaab22047eef30dde265fd2cdd3a8a9cde72de97c",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ru-RU",
+      "voice": "ko",
+      "pak_sha256": "8b09c4d9c1a0e4e0c43c3661f1455b651a7c344db4c61e4bb6502e4da3b92c3e",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ru-RU",
+      "voice": "en",
+      "pak_sha256": "8a022b48a923e1ee1712ce311b143173211657f296a5cb34012a7fe393d74e9a",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "ru-RU",
+      "voice": "zh-Hans",
+      "pak_sha256": "d8483f4d8f57cf73e41670dd0facc17d9f3fdcb5e8a470d1612e5b2a57b3d822",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "th-TH",
+      "voice": "ja",
+      "pak_sha256": "a577c570d58eb0f65b13f0093d6f31f5d7895f0f1c7c370fe6abec796f7d775e",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "th-TH",
+      "voice": "ko",
+      "pak_sha256": "c0a473d7a77bc5785ca94fde346021060c65ee51478db713ec558a37d35accf9",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "th-TH",
+      "voice": "en",
+      "pak_sha256": "089ee936b43533f07afc3dafe194a7da1d3aa5058539e86568131ee55469e8bb",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "th-TH",
+      "voice": "zh-Hans",
+      "pak_sha256": "95bf2a08e444512cfae54b629d37cc26525c759a298ea7ca0429a8cd6541fafc",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "pl-PL",
+      "voice": "ja",
+      "pak_sha256": "8b7db91e8d2348a30b6473c304f2b0c61c1765e45b7483973b09981cd188d55b",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "pl-PL",
+      "voice": "ko",
+      "pak_sha256": "9c41aa918a51be7e750ab2c1c79bdce6032854e8a31d479587dfee00d86812c9",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "pl-PL",
+      "voice": "en",
+      "pak_sha256": "af619ffe3ca006cfd763d9620250b9a44ad5d3dc27506dda6ed2603cb2c698c3",
+      "independent_unpack": true,
+      "lua_cases": 2
+    },
+    {
+      "text": "pl-PL",
+      "voice": "zh-Hans",
+      "pak_sha256": "9661e890773f7b271edc2f60620afeded363c75cbdf28578e882392f9bb71e08",
+      "independent_unpack": true,
+      "lua_cases": 2
+    }
+  ]
+}

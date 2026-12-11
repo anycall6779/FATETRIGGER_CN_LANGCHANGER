@@ -1,0 +1,185 @@
+{
+  "format_revision": 2,
+  "target_version": "2.1.1.2",
+  "repo_build_id": "243022",
+  "target_exe_sha256": "ad8fc49d9fd74d51ea410be643c2005a6a73c637d708699f98cf6dd2e5cb77a0",
+  "resource_path": "S1Game/Content/Script/Client/Modules/Localization/LocalizationModel.lua",
+  "original_resource": {
+    "pak": "pakchunk0-Windows.pak",
+    "path": "S1Game/Content/Script/Client/Modules/Localization/LocalizationModel.lua",
+    "offset": 563316736,
+    "bytes": 21836,
+    "sha1": "b3b2cedfa9b20d1bbf004442ae7f1d7831bff2f9",
+    "stored_sha1": "f4c3759073075268e867ad2e2d09611b861603cf",
+    "stored_hash_matches": false
+  },
+  "original_sha256": "015bc4af9ebb161726155aa4a19ba0e4ef068739d46fa6d22c38fc8163917a54",
+  "patched_sha256": "16ebd2bba205582a48cdd0760de70b3edc6eb91a0352cf66ed46c48b50f9db6b",
+  "pak_name": "pakchunk9999-CNTOKR_P.pak",
+  "pak_version": 7,
+  "pak_sha256": "9a493fa3e6d56b628b6cae2e57ebeab7bcbb45de67a54a04946f72003609ed66",
+  "text": "ko-KR",
+  "voice": "ja",
+  "voice_name": "Japanese",
+  "voice_maps": [
+    {
+      "code": "zh-Hans",
+      "index": 1,
+      "asset": "zh-Hans"
+    },
+    {
+      "code": "en",
+      "index": 0,
+      "asset": "en-US"
+    },
+    {
+      "code": "ja",
+      "index": 2,
+      "asset": "ja-JP"
+    },
+    {
+      "code": "ko",
+      "index": 3,
+      "asset": "ko-KR"
+    }
+  ],
+  "binary_changes": [
+    {
+      "kind": "replace",
+      "original_file_offset": 2594,
+      "original_end": 2596,
+      "patched_file_offset": 2594,
+      "patched_end": 2596,
+      "original_hex": "01e0",
+      "replacement_hex": "0288"
+    },
+    {
+      "kind": "insert",
+      "original_file_offset": 3488,
+      "original_end": 3488,
+      "patched_file_offset": 3488,
+      "patched_end": 3648,
+      "original_hex": "",
+      "replacement_hex": "8e010020130200005200000012822537920136048e01002101020080920136048e010022918101368e010020130200005200000012822539920138048e0100210182ff7f920138048e010022918100388e01002013020000520000001282253b92013a048e0100210182008092013a048e0100229181023a8e01002013020000520000001282253d92013c048e0100210102018092013c048e0100229181033c"
+    },
+    {
+      "kind": "replace",
+      "original_file_offset": 3492,
+      "original_end": 3493,
+      "patched_file_offset": 3652,
+      "patched_end": 3653,
+      "original_hex": "b6",
+      "replacement_hex": "be"
+    },
+    {
+      "kind": "insert",
+      "original_file_offset": 4797,
+      "original_end": 4797,
+      "patched_file_offset": 4957,
+      "patched_end": 5008,
+      "original_hex": "",
+      "replacement_hex": "04887a682d48616e7304887a682d48616e730483656e0486656e2d555304836a6104866a612d4a5004836b6f04866b6f2d4b52"
+    },
+    {
+      "kind": "replace",
+      "original_file_offset": 4802,
+      "original_end": 4804,
+      "patched_file_offset": 5013,
+      "patched_end": 5015,
+      "original_hex": "01e0",
+      "replacement_hex": "0288"
+    },
+    {
+      "kind": "insert",
+      "original_file_offset": 5027,
+      "original_end": 5027,
+      "patched_file_offset": 5238,
+      "patched_end": 5278,
+      "original_hex": "",
+      "replacement_hex": "00000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "kind": "replace",
+      "original_file_offset": 5038,
+      "original_end": 5040,
+      "patched_file_offset": 5289,
+      "patched_end": 5291,
+      "original_hex": "01e0",
+      "replacement_hex": "0288"
+    },
+    {
+      "kind": "replace",
+      "original_file_offset": 5061,
+      "original_end": 5063,
+      "patched_file_offset": 5312,
+      "patched_end": 5314,
+      "original_hex": "01e0",
+      "replacement_hex": "0288"
+    },
+    {
+      "kind": "replace",
+      "original_file_offset": 5202,
+      "original_end": 5204,
+      "patched_file_offset": 5453,
+      "patched_end": 5455,
+      "original_hex": "01e0",
+      "replacement_hex": "0288"
+    },
+    {
+      "kind": "replace",
+      "original_file_offset": 11226,
+      "original_end": 11227,
+      "patched_file_offset": 11477,
+      "patched_end": 11478,
+      "original_hex": "01",
+      "replacement_hex": "81"
+    },
+    {
+      "kind": "replace",
+      "original_file_offset": 11228,
+      "original_end": 11229,
+      "patched_file_offset": 11479,
+      "patched_end": 11480,
+      "original_hex": "03",
+      "replacement_hex": "19"
+    },
+    {
+      "kind": "replace",
+      "original_file_offset": 11402,
+      "original_end": 11403,
+      "patched_file_offset": 11653,
+      "patched_end": 11654,
+      "original_hex": "01",
+      "replacement_hex": "81"
+    },
+    {
+      "kind": "replace",
+      "original_file_offset": 11404,
+      "original_end": 11405,
+      "patched_file_offset": 11655,
+      "patched_end": 11656,
+      "original_hex": "03",
+      "replacement_hex": "1a"
+    },
+    {
+      "kind": "replace",
+      "original_file_offset": 11561,
+      "original_end": 11562,
+      "patched_file_offset": 11812,
+      "patched_end": 11813,
+      "original_hex": "99",
+      "replacement_hex": "9b"
+    },
+    {
+      "kind": "insert",
+      "original_file_offset": 12110,
+      "original_end": 12110,
+      "patched_file_offset": 12361,
+      "patched_end": 12372,
+      "original_hex": "",
+      "replacement_hex": "04866b6f2d4b5204836a61"
+    }
+  ],
+  "game_audio_verified": false,
+  "text_ui_previously_user_confirmed": true
+}

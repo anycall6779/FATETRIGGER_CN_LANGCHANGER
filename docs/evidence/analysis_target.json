@@ -1,0 +1,17 @@
+{
+  "game": "Fate Trigger",
+  "channel_game_id": 2002428,
+  "local_version": "2.1.1.2",
+  "rail_build": {
+    "repo_build_id": "243022",
+    "version_description": "",
+    "version_name": "2.1.1.2"
+  },
+  "changelist": 1333560,
+  "branch": "Beta_Test",
+  "build_time_raw": "20261209012752",
+  "architecture": "PE AMD64 (0x8664)",
+  "engine_string": "Unreal Engine 5.5.4",
+  "engine_string_exe_file_offset": "0xE1CAA20",
+  "exe_sha256": "ad8fc49d9fd74d51ea410be643c2005a6a73c637d708699f98cf6dd2e5cb77a0"
+}
