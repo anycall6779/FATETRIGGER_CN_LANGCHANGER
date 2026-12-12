@@ -6,3 +6,5 @@
 *.py text eol=lf
 *.luac binary
 THIRD_PARTY_NOTICES.txt whitespace=-trailing-space,-blank-at-eof
+
+*.pak binary

@@ -26,6 +26,9 @@ const FOUND: i32 = 105;
 const FILES: i32 = 106;
 const TEXT: i32 = 201;
 const VOICE: i32 = 202;
+const PACK: i32 = 305;
+const CUSTOM: i32 = 303;
+const REMOVE_CUSTOM: i32 = 304;
 const APPLY: i32 = 301;
 const RESTORE: i32 = 302;
 const STATUS: i32 = 400;
@@ -108,10 +111,11 @@ unsafe fn add(h: HWND, id: i32, class: &str, title: &str, style: u32) -> HWND {
 }
 unsafe fn enable(h: HWND, a: &App) {
     unsafe {
-        for id in [BROWSE, FIND, CHECK, FOUND, TEXT, VOICE] {
+        for id in [BROWSE, FIND, CHECK, FOUND, TEXT, VOICE, PACK] {
             EnableWindow(child(h, id), (!a.busy) as i32);
         }
         EnableWindow(child(h, ROOT), (!a.busy) as i32);
+        EnableWindow(child(h, CUSTOM), (!a.busy && a.valid) as i32);
         EnableWindow(child(h, APPLY), (!a.busy && a.valid) as i32);
         EnableWindow(child(h, FILES), (!a.busy && a.valid) as i32);
         EnableWindow(child(h, RESTORE), (!a.busy && a.managed) as i32);
@@ -153,6 +157,10 @@ unsafe fn layout(h: HWND, a: &mut App) {
         move_c(VOICE, 72 + half, 408, half, 192);
         move_c(RESTORE, 32, 496, 140, 40);
         move_c(311, 180, 502, 28, 28);
+        let x = (w - 332) / 2;
+        move_c(PACK, x, 500, 150, 180);
+        move_c(CUSTOM, x + 160, 496, 136, 40);
+        move_c(312, x + 304, 502, 28, 28);
         move_c(APPLY, w - 224, 496, 152, 40);
         move_c(310, w - 60, 502, 28, 28);
         move_c(STATUS, 32, 560, w - 64, 48);
@@ -197,8 +205,8 @@ unsafe fn fonts(h: HWND, a: &mut App) {
             core::wide("맑은 고딕").as_ptr(),
         );
         for id in [
-            1, 2, 3, 4, 5, 110, 210, 211, 310, 311, ROOT, BROWSE, FIND, CHECK, FOUND, FILES, TEXT,
-            VOICE, APPLY, RESTORE, STATUS, VERSION, FOOTER, FILES,
+            1, 2, 3, 4, 5, 110, 210, 211, 310, 311, 312, ROOT, BROWSE, FIND, CHECK, FOUND, FILES,
+            TEXT, VOICE, PACK, CUSTOM, APPLY, RESTORE, STATUS, VERSION, FOOTER, FILES,
         ] {
             SendMessageW(
                 child(h, id),
@@ -246,6 +254,15 @@ fn job(h: HWND, a: &mut App, action: i32, root: PathBuf, t: String, v: String) {
                 CHECK => (
                     core::inspect(&root)?,
                     "설치 위치를 확인했습니다. 언어를 선택한 뒤 적용하세요.".into(),
+                ),
+                CUSTOM | REMOVE_CUSTOM => (
+                    core::custom(&root, &v, action == CUSTOM, &t)?,
+                    if action == CUSTOM {
+                        "커스텀 번역을 적용했습니다. 게임을 다시 실행하세요."
+                    } else {
+                        "커스텀 번역을 해제했습니다. 언어 설정은 유지됩니다."
+                    }
+                    .into(),
                 ),
                 APPLY => (
                     core::apply(&root, &t, &v)?,
@@ -307,6 +324,7 @@ fn help(id: i32) -> (&'static str, &'static str) {
             "음성 언어",
             "텍스트와 별개로 일본어·한국어·영어·중국어를 선택합니다. 배경음악과 효과음은 변경하지 않습니다.",
         ),
+        312 => ("커스텀 번역", core::TRANSLATIONS[0].notice),
         310 => (
             "언어 적용",
             "게임을 종료한 뒤 적용하세요. 원본 파일 대신 추가 언어 PAK를 설치합니다. 다시 실행하면 선택한 설정을 불러옵니다.",
@@ -378,7 +396,7 @@ unsafe fn draw_button(d: &DRAWITEMSTRUCT, a: &App) {
         let disabled = d.itemState & ODS_DISABLED != 0;
         let pressed = d.itemState & ODS_SELECTED != 0;
         let primary = d.CtlID == APPLY as u32;
-        let help = [110, 210, 211, 310, 311].contains(&d.CtlID);
+        let help = [110, 210, 211, 310, 311, 312].contains(&d.CtlID);
         let fill = if disabled {
             0xe7e9ed
         } else if pressed {
@@ -430,8 +448,8 @@ unsafe fn smoke_report(h: HWND, a: &App, path: &PathBuf) {
         let mut controls = vec![];
         let mut all = true;
         for id in [
-            1, 2, 3, 4, 5, VERSION, ROOT, BROWSE, FIND, CHECK, FOUND, FILES, TEXT, VOICE, APPLY,
-            RESTORE, 110, 210, 211, 310, 311, STATUS, FOOTER,
+            1, 2, 3, 4, 5, VERSION, ROOT, BROWSE, FIND, CHECK, FOUND, FILES, TEXT, VOICE, PACK,
+            CUSTOM, APPLY, RESTORE, 110, 210, 211, 310, 311, 312, STATUS, FOOTER,
         ] {
             let c = child(h, id);
             let mut r: RECT = std::mem::zeroed();
@@ -475,7 +493,7 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                 add(h, 2, "STATIC", "게임 위치", SS_LEFT);
                 add(h, 3, "STATIC", "텍스트 언어", SS_LEFT);
                 add(h, 4, "STATIC", "음성 언어", SS_LEFT);
-                for id in [110, 210, 211, 310, 311] {
+                for id in [110, 210, 211, 310, 311, 312] {
                     add(h, id, "BUTTON", "?", BS_OWNERDRAW as u32 | WS_TABSTOP);
                 }
                 add(h, ROOT, "EDIT", "", ES_AUTOHSCROLL as u32 | WS_TABSTOP);
@@ -507,7 +525,7 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                     "파일 목록",
                     BS_OWNERDRAW as u32 | WS_TABSTOP,
                 );
-                for id in [FOUND, TEXT, VOICE] {
+                for id in [FOUND, TEXT, VOICE, PACK] {
                     add(
                         h,
                         id,
@@ -530,9 +548,25 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                     "이전 상태 복구",
                     BS_OWNERDRAW as u32 | WS_TABSTOP,
                 );
+                add(
+                    h,
+                    CUSTOM,
+                    "BUTTON",
+                    "커스텀 번역",
+                    BS_OWNERDRAW as u32 | WS_TABSTOP,
+                );
                 add(h, STATUS, "STATIC", "게임 위치를 선택하세요.", SS_LEFT);
                 add(h, VERSION, "STATIC", "", SS_LEFT);
                 add(h, FOOTER, "STATIC", "made by corsair", SS_LEFT);
+                for pack in core::TRANSLATIONS {
+                    SendMessageW(
+                        child(h, PACK),
+                        CB_ADDSTRING,
+                        0,
+                        core::wide(pack.date).as_ptr() as isize,
+                    );
+                }
+                SendMessageW(child(h, PACK), CB_SETCURSEL, 0, 0);
                 for t in TEXTS {
                     SendMessageW(
                         child(h, TEXT),
@@ -552,7 +586,7 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                 SendMessageW(child(h, TEXT), CB_SETCURSEL, 0, 0);
                 SendMessageW(child(h, VOICE), CB_SETCURSEL, 0, 0);
                 fonts(h, a);
-                for id in [FOUND, TEXT, VOICE] {
+                for id in [FOUND, TEXT, VOICE, PACK] {
                     SendMessageW(
                         child(h, id),
                         CB_SETITEMHEIGHT,
@@ -636,8 +670,19 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             WM_COMMAND => {
                 let id = (w & 0xffff) as i32;
                 let notification = ((w >> 16) & 0xffff) as u32;
-                if [110, 210, 211, 310, 311].contains(&id) {
-                    let (title, body) = help(id);
+                if [110, 210, 211, 310, 311, 312].contains(&id) {
+                    let (title, body) = if id == 312 {
+                        let idx = SendMessageW(child(h, PACK), CB_GETCURSEL, 0, 0) as usize;
+                        (
+                            "커스텀 번역",
+                            core::TRANSLATIONS
+                                .get(idx)
+                                .unwrap_or(&core::TRANSLATIONS[0])
+                                .notice,
+                        )
+                    } else {
+                        help(id)
+                    };
                     MessageBoxW(
                         h,
                         core::wide(body).as_ptr(),
@@ -697,12 +742,35 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                     }
                     return 0;
                 }
-                if [FIND, CHECK, APPLY, RESTORE].contains(&id) {
+                if [FIND, CHECK, APPLY, RESTORE, CUSTOM].contains(&id) {
                     let root = PathBuf::from(text(child(h, ROOT)));
                     let ti = SendMessageW(child(h, TEXT), CB_GETCURSEL, 0, 0) as usize;
                     let vi = SendMessageW(child(h, VOICE), CB_GETCURSEL, 0, 0) as usize;
                     let t = TEXTS.get(ti).unwrap_or(&TEXTS[0]);
                     let v = VOICES.get(vi).unwrap_or(&VOICES[0]);
+                    if id == CUSTOM {
+                        let idx = SendMessageW(child(h, PACK), CB_GETCURSEL, 0, 0) as usize;
+                        let Some(pack) = core::TRANSLATIONS.get(idx) else {
+                            return 0;
+                        };
+                        let date = pack.date;
+                        let msg = format!(
+                            "예: {date} 한국어 커스텀 번역 적용 (음성: {})\n아니요: 커스텀 번역만 해제\n취소: 변경하지 않음",
+                            v.1
+                        );
+                        let action = match MessageBoxW(
+                            h,
+                            core::wide(msg).as_ptr(),
+                            core::wide("커스텀 번역").as_ptr(),
+                            MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON3,
+                        ) {
+                            IDYES => CUSTOM,
+                            IDNO => REMOVE_CUSTOM,
+                            _ => return 0,
+                        };
+                        job(h, a, action, root, date.into(), v.0.into());
+                        return 0;
+                    }
                     if id == APPLY || id == RESTORE {
                         let prompt = if id == APPLY {
                             format!(
@@ -896,7 +964,7 @@ pub fn run(smoke: Option<PathBuf>) -> anyhow::Result<()> {
 mod tests {
     #[test]
     fn help_copy_has_no_removed_notices() {
-        for id in [110, 210, 211, 310, 311] {
+        for id in [110, 210, 211, 310, 311, 312] {
             let (_, body) = super::help(id);
             for removed in [
                 "2.1.1.2",

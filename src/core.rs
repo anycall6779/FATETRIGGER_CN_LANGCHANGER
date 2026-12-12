@@ -86,6 +86,11 @@ pub fn running_game() -> Result<Vec<u32>> {
         Ok(ids)
     }
 }
+#[cfg(test)]
+fn stopped() -> Result<()> {
+    Ok(())
+}
+#[cfg(not(test))]
 fn stopped() -> Result<()> {
     ensure!(
         running_game()?.is_empty(),
@@ -310,6 +315,85 @@ pub fn apply(path: &Path, text: &str, voice: &str) -> Result<Info> {
     let root = normalize(path)?;
     let _guard = lock(&root)?;
     validate(&root)?;
+    apply_locked(root, text, voice)
+}
+const CUSTOM_FILES: [(&str, &[u8]); 2] = [
+    (
+        "pakchunk9997-CNTOKRUI_P.pak",
+        include_bytes!("../assets/pakchunk9997-CNTOKRUI_P.pak"),
+    ),
+    (
+        "pakchunk9998-CNTOKRFullKO_P.pak",
+        include_bytes!("../assets/pakchunk9998-CNTOKRFullKO_P.pak"),
+    ),
+];
+pub struct Translation {
+    pub date: &'static str,
+    pub notice: &'static str,
+    pub files: [(&'static str, &'static [u8]); 2],
+}
+pub const TRANSLATIONS: &[Translation] = &[Translation {
+    date: "2026.12.12",
+    notice: "2026.12.12에 corsair 유저가 수동 번역한것입니다. 공식 번역이 아닙니다 이론상 100% 번역입니다. 오류나 고장이있다면 알려주시기 바랍니다.",
+    files: CUSTOM_FILES,
+}];
+pub fn custom(path: &Path, voice: &str, on: bool, date: &str) -> Result<Info> {
+    let pack = TRANSLATIONS
+        .iter()
+        .find(|x| x.date == date)
+        .context("번역 버전을 선택하세요.")?;
+    stopped()?;
+    let root = normalize(path)?;
+    let _guard = lock(&root)?;
+    validate(&root)?;
+    let mut changes = Vec::new();
+    for (name, data) in pack.files {
+        let file = overlay(&root).with_file_name(name);
+        no_reparse(&root, &file)?;
+        let exists = file.try_exists()?;
+        if exists {
+            ensure!(
+                fs::read(&file)? == data,
+                "다른 버전 또는 수정된 파일입니다: {name}"
+            );
+        }
+        if exists != on {
+            changes.push((file, data));
+        }
+    }
+    let mut done = 0;
+    let result = (|| -> Result<Info> {
+        for (file, data) in &changes {
+            stopped()?;
+            if on {
+                atomic_write(&root, file, data)?;
+            } else {
+                fs::remove_file(file)?;
+            }
+            done += 1;
+            if on {
+                ensure!(fs::read(file)? == *data, "커스텀 번역 검증 실패");
+            }
+        }
+        if on {
+            apply_locked(root.clone(), "ko-KR", voice)
+        } else {
+            inspect(&root)
+        }
+    })();
+    if result.is_err() {
+        for (file, data) in changes[..done].iter().rev() {
+            if on {
+                ensure!(fs::read(file)? == *data, "파일 변경 감지");
+                fs::remove_file(file)?;
+            } else {
+                atomic_write(&root, file, data)?;
+            }
+        }
+    }
+    result
+}
+fn apply_locked(root: PathBuf, text: &str, voice: &str) -> Result<Info> {
     let bytes = pak::make_pak(text, voice)?;
     let dest = overlay(&root);
     no_reparse(&root, &dest)?;
@@ -469,6 +553,27 @@ mod tests {
         )
         .unwrap();
         root
+    }
+    #[test]
+    fn custom_cycle() {
+        let root = game_fixture();
+        let info = custom(&root, "ja", true, TRANSLATIONS[0].date).unwrap();
+        assert_eq!(info.current_text.as_deref(), Some("ko-KR"));
+        custom(&root, "ko", true, TRANSLATIONS[0].date).unwrap();
+        let base = fs::read(overlay(&root)).unwrap();
+        for (n, b) in CUSTOM_FILES {
+            assert_eq!(fs::read(overlay(&root).with_file_name(n)).unwrap(), b);
+        }
+        custom(&root, "ko", false, TRANSLATIONS[0].date).unwrap();
+        for (n, _) in CUSTOM_FILES {
+            assert!(!overlay(&root).with_file_name(n).exists());
+        }
+        assert_eq!(fs::read(overlay(&root)).unwrap(), base);
+        let f = overlay(&root).with_file_name(CUSTOM_FILES[1].0);
+        fs::write(&f, b"other").unwrap();
+        assert!(custom(&root, "ja", true, TRANSLATIONS[0].date).is_err());
+        assert_eq!(fs::read(f).unwrap(), b"other");
+        fs::remove_dir_all(root).unwrap();
     }
     #[test]
     fn accepts_changed_build_without_original_hash_gate() {
