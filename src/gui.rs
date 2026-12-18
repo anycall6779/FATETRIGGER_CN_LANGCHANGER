@@ -27,6 +27,7 @@ const FILES: i32 = 106;
 const TEXT: i32 = 201;
 const VOICE: i32 = 202;
 const PACK: i32 = 305;
+const CHANGELOG: i32 = 313;
 const CUSTOM: i32 = 303;
 const REMOVE_CUSTOM: i32 = 304;
 const APPLY: i32 = 301;
@@ -137,7 +138,8 @@ unsafe fn layout(h: HWND, a: &mut App) {
                 1,
             );
         };
-        move_c(1, 32, 24, w - 64, 36);
+        move_c(1, 32, 24, w - 208, 36);
+        move_c(CHANGELOG, w - 164, 24, 132, 36);
         move_c(5, 32, 64, w - 64, 24);
         move_c(2, 48, 124, 120, 24);
         move_c(110, w - 76, 120, 28, 28);
@@ -206,7 +208,7 @@ unsafe fn fonts(h: HWND, a: &mut App) {
         );
         for id in [
             1, 2, 3, 4, 5, 110, 210, 211, 310, 311, 312, ROOT, BROWSE, FIND, CHECK, FOUND, FILES,
-            TEXT, VOICE, PACK, CUSTOM, APPLY, RESTORE, STATUS, VERSION, FOOTER, FILES,
+            TEXT, VOICE, PACK, CHANGELOG, CUSTOM, APPLY, RESTORE, STATUS, VERSION, FOOTER, FILES,
         ] {
             SendMessageW(
                 child(h, id),
@@ -324,6 +326,7 @@ fn help(id: i32) -> (&'static str, &'static str) {
             "음성 언어",
             "텍스트와 별개로 일본어·한국어·영어·중국어를 선택합니다. 배경음악과 효과음은 변경하지 않습니다.",
         ),
+        CHANGELOG => ("Changelog", "2026.12.18  |  게임 2.1.3.1 (245539)\n\n• 신규 모듈과 총기 부품, 의료품, 실드 설명을 갱신했습니다.\n• 맹수 테크놀로지와 시즌 임무에서 제목과 본문이 섞이던 문제를 수정했습니다.\n• 연속 임무 번호, 목표 수치와 문장 순서를 교정했습니다.\n• 비어 있던 안내 문구를 복구하고 캐릭터와 지역 이름을 통일했습니다.\n• 기존 12.18 사용자도 같은 날짜를 선택해 다시 적용할 수 있습니다.\n\n2026.12.12\n\n• 한국어 커스텀 번역과 로비·공통 UI 번역을 추가했습니다.\n\n※ 번역 패치는 음성 파일을 변경하지 않습니다."),
         312 => ("커스텀 번역", core::TRANSLATIONS[0].notice),
         310 => (
             "언어 적용",
@@ -449,7 +452,7 @@ unsafe fn smoke_report(h: HWND, a: &App, path: &PathBuf) {
         let mut all = true;
         for id in [
             1, 2, 3, 4, 5, VERSION, ROOT, BROWSE, FIND, CHECK, FOUND, FILES, TEXT, VOICE, PACK,
-            CUSTOM, APPLY, RESTORE, 110, 210, 211, 310, 311, 312, STATUS, FOOTER,
+            CHANGELOG, CUSTOM, APPLY, RESTORE, 110, 210, 211, 310, 311, 312, STATUS, FOOTER,
         ] {
             let c = child(h, id);
             let mut r: RECT = std::mem::zeroed();
@@ -489,6 +492,7 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             WM_CREATE => {
                 a.dpi = GetDpiForWindow(h).max(96);
                 add(h, 1, "STATIC", "Fate Trigger", SS_LEFT);
+                add(h, CHANGELOG, "BUTTON", "Changelog", BS_OWNERDRAW as u32 | WS_TABSTOP);
                 add(h, 5, "STATIC", "텍스트와 음성, 원하는 언어로", SS_LEFT);
                 add(h, 2, "STATIC", "게임 위치", SS_LEFT);
                 add(h, 3, "STATIC", "텍스트 언어", SS_LEFT);
@@ -670,7 +674,7 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             WM_COMMAND => {
                 let id = (w & 0xffff) as i32;
                 let notification = ((w >> 16) & 0xffff) as u32;
-                if [110, 210, 211, 310, 311, 312].contains(&id) {
+                if [110, 210, 211, 310, 311, 312, CHANGELOG].contains(&id) {
                     let (title, body) = if id == 312 {
                         let idx = SendMessageW(child(h, PACK), CB_GETCURSEL, 0, 0) as usize;
                         (

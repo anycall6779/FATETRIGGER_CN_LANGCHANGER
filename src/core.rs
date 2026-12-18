@@ -332,7 +332,29 @@ pub struct Translation {
     pub notice: &'static str,
     pub files: [(&'static str, &'static [u8]); 2],
 }
+fn previous_dec18(name: &str, data: &[u8]) -> bool {
+    let digest = match name {
+        "pakchunk9997-CNTOKRUI_P.pak" => "faf80dcb5522b49edd00d7298547ef902fd02f643b83b52e8631c80cc892cd3b",
+        "pakchunk9998-CNTOKRFullKO_P.pak" => "6f3d72c49ace6ce2fbf9e7cbd22045d4882bc2ab23c95271d457128758ad66e0",
+        _ => return false,
+    };
+    pak::sha256(data).eq_ignore_ascii_case(digest)
+}
+const UPDATED_FILES: [(&str, &[u8]); 2] = [
+    (
+        "pakchunk9997-CNTOKRUI_P.pak",
+        include_bytes!("../assets/245539/pakchunk9997-CNTOKRUI_P.pak"),
+    ),
+    (
+        "pakchunk9998-CNTOKRFullKO_P.pak",
+        include_bytes!("../assets/245539/pakchunk9998-CNTOKRFullKO_P.pak"),
+    ),
+];
 pub const TRANSLATIONS: &[Translation] = &[Translation {
+    date: "2026.12.18",
+    notice: "빌드 245539용 한국어 번역입니다. 퀘스트 제목·본문·목표와 빈 문구를 교정했습니다. 음성은 변경하지 않습니다.",
+    files: UPDATED_FILES,
+}, Translation {
     date: "2026.12.12",
     notice: "2026.12.12에 corsair 유저가 수동 번역한것입니다. 공식 번역이 아닙니다 이론상 100% 번역입니다. 오류나 고장이있다면 알려주시기 바랍니다.",
     files: CUSTOM_FILES,
@@ -351,20 +373,21 @@ pub fn custom(path: &Path, voice: &str, on: bool, date: &str) -> Result<Info> {
         let file = overlay(&root).with_file_name(name);
         no_reparse(&root, &file)?;
         let exists = file.try_exists()?;
-        if exists {
-            ensure!(
-                fs::read(&file)? == data,
-                "다른 버전 또는 수정된 파일입니다: {name}"
-            );
-        }
-        if exists != on {
-            changes.push((file, data));
+        let prior = if exists {
+            let bytes = fs::read(&file)?;
+            ensure!(previous_dec18(name, &bytes) || TRANSLATIONS.iter().any(|v| v.files.iter().any(|(n,b)| *n == name && *b == bytes.as_slice())), "수정된 파일입니다: {name}");
+            Some(bytes)
+        } else { None };
+        if prior.as_deref() != on.then_some(data) {
+            changes.push((file, data, prior));
         }
     }
     let mut done = 0;
     let result = (|| -> Result<Info> {
-        for (file, data) in &changes {
+        for (file, data, prior) in &changes {
             stopped()?;
+            if let Some(old) = prior { ensure!(fs::read(file)? == *old, "파일 변경 감지"); }
+            else { ensure!(!file.try_exists()?, "파일 변경 감지"); }
             if on {
                 atomic_write(&root, file, data)?;
             } else {
@@ -382,13 +405,12 @@ pub fn custom(path: &Path, voice: &str, on: bool, date: &str) -> Result<Info> {
         }
     })();
     if result.is_err() {
-        for (file, data) in changes[..done].iter().rev() {
+        for (file, data, prior) in changes[..done].iter().rev() {
             if on {
                 ensure!(fs::read(file)? == *data, "파일 변경 감지");
-                fs::remove_file(file)?;
-            } else {
-                atomic_write(&root, file, data)?;
-            }
+            } else { ensure!(!file.try_exists()?, "파일 변경 감지"); }
+            if let Some(old) = prior { atomic_write(&root, file, old)?; }
+            else { fs::remove_file(file)?; }
         }
     }
     result
@@ -557,11 +579,12 @@ mod tests {
     #[test]
     fn custom_cycle() {
         let root = game_fixture();
+        custom(&root, "ja", true, TRANSLATIONS[1].date).unwrap();
         let info = custom(&root, "ja", true, TRANSLATIONS[0].date).unwrap();
         assert_eq!(info.current_text.as_deref(), Some("ko-KR"));
         custom(&root, "ko", true, TRANSLATIONS[0].date).unwrap();
         let base = fs::read(overlay(&root)).unwrap();
-        for (n, b) in CUSTOM_FILES {
+        for (n, b) in UPDATED_FILES {
             assert_eq!(fs::read(overlay(&root).with_file_name(n)).unwrap(), b);
         }
         custom(&root, "ko", false, TRANSLATIONS[0].date).unwrap();
