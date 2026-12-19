@@ -343,6 +343,16 @@ fn previous_dec18(name: &str, data: &[u8]) -> bool {
 const UPDATED_FILES: [(&str, &[u8]); 2] = [
     (
         "pakchunk9997-CNTOKRUI_P.pak",
+        include_bytes!("../assets/20261220/pakchunk9997-CNTOKRUI_P.pak"),
+    ),
+    (
+        "pakchunk9998-CNTOKRFullKO_P.pak",
+        include_bytes!("../assets/20261220/pakchunk9998-CNTOKRFullKO_P.pak"),
+    ),
+];
+const DEC18_FILES: [(&str, &[u8]); 2] = [
+    (
+        "pakchunk9997-CNTOKRUI_P.pak",
         include_bytes!("../assets/245539/pakchunk9997-CNTOKRUI_P.pak"),
     ),
     (
@@ -351,9 +361,13 @@ const UPDATED_FILES: [(&str, &[u8]); 2] = [
     ),
 ];
 pub const TRANSLATIONS: &[Translation] = &[Translation {
+    date: "2026.12.20",
+    notice: "빌드 245539용 비공식 한국어 번역입니다. 시즌 스토리, 개머리판, 구성 키 및 동적 임무 표시를 보완했습니다.",
+    files: UPDATED_FILES,
+}, Translation {
     date: "2026.12.18",
     notice: "빌드 245539용 한국어 번역입니다. 퀘스트 제목·본문·목표와 빈 문구를 교정했습니다. 음성은 변경하지 않습니다.",
-    files: UPDATED_FILES,
+    files: DEC18_FILES,
 }, Translation {
     date: "2026.12.12",
     notice: "2026.12.12에 corsair 유저가 수동 번역한것입니다. 공식 번역이 아닙니다 이론상 100% 번역입니다. 오류나 고장이있다면 알려주시기 바랍니다.",
