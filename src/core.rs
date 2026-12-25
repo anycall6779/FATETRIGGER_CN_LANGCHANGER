@@ -360,7 +360,18 @@ const DEC18_FILES: [(&str, &[u8]); 2] = [
         include_bytes!("../assets/245539/pakchunk9998-CNTOKRFullKO_P.pak"),
     ),
 ];
+// Accept only the local preview of the same correction when upgrading.
+const PROOF_PREVIEW_SHA256: &str = "81555d8cb48a59eedd51fac246ec0a48a1eea42c05b3765f2a0d05e5b6f5df65";
+const PROOF_DATE: &str = "2026.12.25";
+const PROOF_UPDATE: (&str, &[u8]) = (
+    "pakchunk9998-CNTOKRUpdate_1_P.pak",
+    include_bytes!("../assets/20261225/pakchunk9998-CNTOKRUpdate_1_P.pak"),
+);
 pub const TRANSLATIONS: &[Translation] = &[Translation {
+    date: PROOF_DATE,
+    notice: "게임 2.1.4.1 (247513)용 비공식 한국어 번역입니다. 고유명사·오역·조사·표시 오류를 교정했습니다. 12월 20일 기본 번역과 교정 파일을 함께 적용합니다.",
+    files: UPDATED_FILES,
+}, Translation {
     date: "2026.12.20",
     notice: "빌드 245539용 비공식 한국어 번역입니다. 시즌 스토리, 개머리판, 구성 키 및 동적 임무 표시를 보완했습니다.",
     files: UPDATED_FILES,
@@ -382,18 +393,32 @@ pub fn custom(path: &Path, voice: &str, on: bool, date: &str) -> Result<Info> {
     let root = normalize(path)?;
     let _guard = lock(&root)?;
     validate(&root)?;
+    if on && date == PROOF_DATE {
+        let (v, id, _) = installed_metadata(&root);
+        ensure!(id == "247513" && v == "2.1.4.1",
+            "2026.12.25 번역은 게임 2.1.4.1 (247513) 전용입니다. 감지된 버전: {v} ({id})");
+    }
     let mut changes = Vec::new();
-    for (name, data) in pack.files {
-        let file = overlay(&root).with_file_name(name);
-        no_reparse(&root, &file)?;
-        let exists = file.try_exists()?;
-        let prior = if exists {
-            let bytes = fs::read(&file)?;
-            ensure!(previous_dec18(name, &bytes) || TRANSLATIONS.iter().any(|v| v.files.iter().any(|(n,b)| *n == name && *b == bytes.as_slice())), "수정된 파일입니다: {name}");
+    // A higher-priority translation overlay reuses the December 20 UI entry points.
+    // Remove it on downgrade and uninstall, subject to the same ownership checks.
+    let targets = pack.files.into_iter().map(|(n, b)| (n, on.then_some(b)))
+        .chain(std::iter::once((PROOF_UPDATE.0, (on && date == PROOF_DATE).then_some(PROOF_UPDATE.1))));
+    for (name, target) in targets {
+        let path = overlay(&root).with_file_name(name);
+        no_reparse(&root, &path)?;
+        let prior = if path.try_exists()? {
+            let bytes = fs::read(&path)?;
+            let known = if name == PROOF_UPDATE.0 {
+                bytes.as_slice() == PROOF_UPDATE.1 || pak::sha256(&bytes).eq_ignore_ascii_case(PROOF_PREVIEW_SHA256)
+            } else {
+                previous_dec18(name, &bytes) || TRANSLATIONS.iter().any(|x|
+                    x.files.iter().any(|(n, b)| *n == name && *b == bytes.as_slice()))
+            };
+            ensure!(known, "수정된 파일입니다: {name}");
             Some(bytes)
         } else { None };
-        if prior.as_deref() != on.then_some(data) {
-            changes.push((file, data, prior));
+        if prior.as_deref() != target {
+            changes.push((path, target, prior));
         }
     }
     let mut done = 0;
@@ -402,17 +427,31 @@ pub fn custom(path: &Path, voice: &str, on: bool, date: &str) -> Result<Info> {
             stopped()?;
             if let Some(old) = prior { ensure!(fs::read(file)? == *old, "파일 변경 감지"); }
             else { ensure!(!file.try_exists()?, "파일 변경 감지"); }
-            if on {
+            if let Some(data) = data {
                 atomic_write(&root, file, data)?;
             } else {
                 fs::remove_file(file)?;
             }
             done += 1;
-            if on {
+            if let Some(data) = data {
                 ensure!(fs::read(file)? == *data, "커스텀 번역 검증 실패");
+            } else {
+                ensure!(!file.try_exists()?, "커스텀 번역 제거 검증 실패");
             }
         }
         if on {
+            // An update to an active Korean profile should not touch its state or voice overlay.
+            let state = read_state(&root)?;
+            if let Some(active) = state.filter(|s| !s.restored && !s.pending && s.text == "ko-KR" && s.voice == voice) {
+                let dest = overlay(&root);
+                no_reparse(&root, &dest)?;
+                if dest.try_exists()? {
+                    let bytes = fs::read(&dest)?;
+                    if pak::sha256(&bytes) == active.installed_sha256 && bytes == pak::make_pak("ko-KR", voice)? {
+                        return inspect(&root);
+                    }
+                }
+            }
             apply_locked(root.clone(), "ko-KR", voice)
         } else {
             inspect(&root)
@@ -420,7 +459,7 @@ pub fn custom(path: &Path, voice: &str, on: bool, date: &str) -> Result<Info> {
     })();
     if result.is_err() {
         for (file, data, prior) in changes[..done].iter().rev() {
-            if on {
+            if let Some(data) = data {
                 ensure!(fs::read(file)? == *data, "파일 변경 감지");
             } else { ensure!(!file.try_exists()?, "파일 변경 감지"); }
             if let Some(old) = prior { atomic_write(&root, file, old)?; }
@@ -428,6 +467,13 @@ pub fn custom(path: &Path, voice: &str, on: bool, date: &str) -> Result<Info> {
         }
     }
     result
+}
+pub fn update_korean(path: &Path) -> Result<Info> {
+    let current = inspect(path)?;
+    ensure!(current.current_text.as_deref()==Some("ko-KR") && current.overlay_present,
+        "현재 한국어 설정을 확인할 수 없습니다. GUI에서 음성을 선택하고 커스텀 번역을 적용하세요.");
+    let voice = current.current_voice.as_deref().context("음성 설정을 확인할 수 없습니다.")?;
+    custom(path,voice,true,PROOF_DATE)
 }
 fn apply_locked(root: PathBuf, text: &str, voice: &str) -> Result<Info> {
     let bytes = pak::make_pak(text, voice)?;
@@ -591,13 +637,78 @@ mod tests {
         root
     }
     #[test]
+    fn proof_update_unknown_file_and_build_are_preserved() {
+        let root = game_fixture();
+        let update = overlay(&root).with_file_name(PROOF_UPDATE.0);
+        assert!(custom(&root, "ja", true, PROOF_DATE).is_err());
+        assert!(!update.exists());
+        assert!(!overlay(&root).with_file_name(UPDATED_FILES[0].0).exists());
+        fs::write(&update, b"foreign").unwrap();
+        assert!(custom(&root, "ko", true, "2026.12.20").is_err());
+        assert!(custom(&root, "ko", false, PROOF_DATE).is_err());
+        assert_eq!(fs::read(&update).unwrap(), b"foreign");
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn update_ko_preserves_voice_and_rejects_profile_drift() {
+        let root = game_fixture();
+        write_proof_version(&root);
+        assert!(update_korean(&root).is_err());
+        custom(&root, "ja", true, "2026.12.20").unwrap();
+        let state = fs::read(directory(&root).join("state.json")).unwrap();
+        let before = fs::read(overlay(&root)).unwrap();
+        let info = update_korean(&root).unwrap();
+        assert_eq!(info.current_voice.as_deref(), Some("ja"));
+        assert_eq!(fs::read(overlay(&root)).unwrap(),before);
+        assert_eq!(fs::read(directory(&root).join("state.json")).unwrap(),state);
+        let extra = overlay(&root).with_file_name(PROOF_UPDATE.0);
+        assert_eq!(fs::read(&extra).unwrap(),PROOF_UPDATE.1);
+        custom(&root,"ja",true,"2026.12.20").unwrap();
+        assert!(!extra.exists());
+        fs::write(overlay(&root), b"unknown overlay").unwrap();
+        assert!(update_korean(&root).is_err());
+        assert!(!extra.exists());
+        assert_eq!(fs::read(overlay(&root)).unwrap(),b"unknown overlay");
+        fs::remove_dir_all(root).unwrap();
+    }
+    #[test]
+    fn proof_revision_is_not_the_preview() {
+        assert_ne!(pak::sha256(PROOF_UPDATE.1).to_lowercase(), PROOF_PREVIEW_SHA256);
+        assert_eq!(TRANSLATIONS[0].date, PROOF_DATE);
+        assert_eq!(TRANSLATIONS[1].date,"2026.12.20");
+    }
+    #[test]
+    fn proof_update_switches_and_rolls_back() {
+        let root = game_fixture();
+        let update = overlay(&root).with_file_name(PROOF_UPDATE.0);
+        write_proof_version(&root);
+        for pack in TRANSLATIONS.iter().skip(1) {
+            custom(&root, "ja", true, pack.date).unwrap();
+            assert!(!update.exists());
+            let info=custom(&root, "ja", true, PROOF_DATE).unwrap();
+            assert_eq!(info.current_voice.as_deref(),Some("ja"));
+            assert_eq!(fs::read(&update).unwrap(),PROOF_UPDATE.1);
+        }
+        custom(&root,"ja",false,PROOF_DATE).unwrap();
+        assert!(!update.exists());
+        assert!(overlay(&root).exists());
+        fs::remove_dir_all(root).unwrap();
+    }
+    fn write_proof_version(root: &Path) {
+        fs::create_dir_all(root.join("rail_files")).unwrap();
+        fs::write(root.join("S1Game/LocalVersion.txt"), "2.1.4.1").unwrap();
+        fs::write(root.join("rail_files/rail_game_build_info.dat"), br#"{"repo_build_id":"247513"}"#).unwrap();
+    }
+    #[test]
     fn custom_cycle() {
         let root = game_fixture();
-        custom(&root, "ja", true, TRANSLATIONS[1].date).unwrap();
+        write_proof_version(&root);
+        custom(&root, "ja", true, TRANSLATIONS[2].date).unwrap();
         let info = custom(&root, "ja", true, TRANSLATIONS[0].date).unwrap();
         assert_eq!(info.current_text.as_deref(), Some("ko-KR"));
         custom(&root, "ko", true, TRANSLATIONS[0].date).unwrap();
         let base = fs::read(overlay(&root)).unwrap();
+        assert_eq!(fs::read(overlay(&root).with_file_name(PROOF_UPDATE.0)).unwrap(),PROOF_UPDATE.1);
         for (n, b) in UPDATED_FILES {
             assert_eq!(fs::read(overlay(&root).with_file_name(n)).unwrap(), b);
         }

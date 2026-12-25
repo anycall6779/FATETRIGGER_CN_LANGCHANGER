@@ -32,6 +32,11 @@ fn cli(args: &[String]) -> Result<serde_json::Value> {
         Some("--inspect") => Ok(
             serde_json::json!({"ok":true,"info":core::inspect(&PathBuf::from(args.get(1).context("게임 경로가 필요합니다.")?))?}),
         ),
+        Some("--update-ko") => {
+            let root = PathBuf::from(args.get(1).context("게임 경로가 필요합니다.")?);
+            let info = core::update_korean(&root)?;
+            Ok(serde_json::json!({"ok":true,"translation":core::TRANSLATIONS[0].date,"info":info}))
+        }
         Some("--apply") => {
             let root = PathBuf::from(args.get(1).context("게임 경로가 필요합니다.")?);
             let t = args.get(2).context("텍스트 코드가 필요합니다.")?;
