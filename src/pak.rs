@@ -90,16 +90,28 @@ fn entry(offset: u64, size: usize, digest: &[u8]) -> Vec<u8> {
     b
 }
 pub fn make_pak(text: &str, voice: &str) -> Result<Vec<u8>> {
+    with_media(text, voice, &[])
+}
+pub fn with_media(text: &str, voice: &str, media: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
     let lua = payload(text, voice)?;
-    let cipher = crypt(&padded(lua.clone()), false)?;
-    let e = entry(0, lua.len(), &Sha1::digest(&cipher[..lua.len()]));
-    let mut data = e.clone();
-    data.extend(cipher);
+    archive(RESOURCE, &lua, media)
+}
+pub(crate) fn archive(first: &str, lua: &[u8], media: &[(String, Vec<u8>)]) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
     let mut index = Vec::new();
     fstring("../../../", &mut index);
-    index.extend_from_slice(&1_i32.to_le_bytes());
-    fstring(RESOURCE, &mut index);
-    index.extend(e);
+    index.extend_from_slice(&i32::try_from(1 + media.len())?.to_le_bytes());
+    for (path, bytes) in std::iter::once((first, lua))
+        .chain(media.iter().map(|(p, b)| (p.as_str(), b.as_slice())))
+    {
+        let cipher = crypt(&padded(bytes.to_vec()), false)?;
+        let hash = Sha1::digest(&cipher[..bytes.len()]);
+        let offset = data.len() as u64;
+        data.extend(entry(0, bytes.len(), &hash));
+        data.extend(cipher);
+        fstring(path, &mut index);
+        index.extend(entry(offset, bytes.len(), &hash));
+    }
     let plain = padded(index);
     let encrypted = crypt(&plain, false)?;
     let offset = data.len() as u64;
@@ -111,10 +123,17 @@ pub fn make_pak(text: &str, voice: &str) -> Result<Vec<u8>> {
     data.extend_from_slice(&offset.to_le_bytes());
     data.extend_from_slice(&(encrypted.len() as u64).to_le_bytes());
     data.extend_from_slice(&Sha1::digest(&plain));
-    verify_pak(&data, &lua)?;
+    if first == RESOURCE && media.is_empty() {
+        verify_pak(&data, lua)?;
+    } else {
+        verify_files(&data, first, lua, media)?;
+    }
     Ok(data)
 }
 pub fn verify_pak(pak: &[u8], lua: &[u8]) -> Result<()> {
+    verify_files(pak, RESOURCE, lua, &[])
+}
+fn verify_files(pak: &[u8], first: &str, lua: &[u8], media: &[(String, Vec<u8>)]) -> Result<()> {
     ensure!(pak.len() > 114, "PAK 크기가 올바르지 않습니다.");
     let f = &pak[pak.len() - 61..];
     ensure!(
@@ -134,14 +153,24 @@ pub fn verify_pak(pak: &[u8], lua: &[u8]) -> Result<()> {
         Sha1::digest(&index).as_slice() == &f[41..61],
         "PAK 인덱스 해시 오류"
     );
-    let n = lua.len().div_ceil(16) * 16;
-    ensure!(53 + n == off, "PAK 페이로드 경계 오류");
-    let data = crypt(&pak[53..53 + n], true)?;
-    ensure!(&data[..lua.len()] == lua, "PAK 페이로드 검증 실패");
-    ensure!(
-        Sha1::digest(&pak[53..53 + lua.len()]).as_slice() == &pak[28..48],
-        "PAK 파일 해시 오류"
-    );
+    let mut expected = Vec::new();
+    fstring("../../../", &mut expected);
+    expected.extend_from_slice(&i32::try_from(1 + media.len())?.to_le_bytes());
+    let mut pos = 0;
+    for (path, bytes) in std::iter::once((first, lua))
+        .chain(media.iter().map(|(p, b)| (p.as_str(), b.as_slice())))
+    {
+        let start = pos + 53;
+        let end = start + bytes.len().next_multiple_of(16);
+        ensure!(end <= off, "PAK 페이로드 경계 오류");
+        let hash = Sha1::digest(&pak[start..start + bytes.len()]);
+        ensure!(pak[pos..start] == entry(0, bytes.len(), &hash), "PAK 헤더 검증 실패");
+        ensure!(crypt(&pak[start..end], true)? == padded(bytes.to_vec()), "PAK 페이로드 검증 실패");
+        fstring(path, &mut expected);
+        expected.extend(entry(pos as u64, bytes.len(), &hash));
+        pos = end;
+    }
+    ensure!(pos == off && index == padded(expected), "PAK 파일 목록 검증 실패");
     Ok(())
 }
 pub fn known_overlay(bytes: &[u8]) -> Result<bool> {
@@ -161,6 +190,19 @@ pub fn known_overlay(bytes: &[u8]) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn multiple_media_roundtrip_and_tamper() {
+        let lua = payload("ko-KR", "ja").unwrap();
+        let mut media = vec![("a.wem".to_owned(), vec![5; 21]), ("b.wem".to_owned(), vec![6; 64])];
+        let mut bytes = with_media("ko-KR", "ja", &media).unwrap();
+        verify_files(&bytes, RESOURCE, &lua, &media).unwrap();
+        assert!(verify_pak(&bytes, &lua).is_err());
+        media[0].0 = "c.wem".to_owned();
+        assert!(verify_files(&bytes, RESOURCE, &lua, &media).is_err());
+        media[0].0 = "a.wem".to_owned();
+        bytes[106 + lua.len().next_multiple_of(16)] ^= 1;
+        assert!(verify_files(&bytes, RESOURCE, &lua, &media).is_err());
+    }
     #[test]
     fn all_profiles_roundtrip() {
         for t in TEXTS {

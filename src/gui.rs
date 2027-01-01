@@ -1,3 +1,9 @@
+#[path = "diagnostics.rs"]
+mod diagnostics;
+const LOG_TOGGLE: i32 = 601;
+const LOG_VIEW: i32 = 602;
+const LOG_COPY: i32 = 603;
+
 use crate::{
     build_config::{TEXTS, VOICES},
     core, detect,
@@ -29,7 +35,8 @@ const VOICE: i32 = 202;
 const PACK: i32 = 305;
 const CHANGELOG: i32 = 313;
 const CUSTOM: i32 = 303;
-const REMOVE_CUSTOM: i32 = 304;
+const PACK_LABEL: i32 = 304;
+const MUTE_CHINESE: i32 = 314;
 const APPLY: i32 = 301;
 const RESTORE: i32 = 302;
 const STATUS: i32 = 400;
@@ -37,6 +44,8 @@ const VERSION: i32 = 401;
 const FOOTER: i32 = 500;
 const DONE: u32 = WM_APP + 1;
 struct Event {
+    trace: String,
+    elapsed: u128,
     action: i32,
     paths: Vec<PathBuf>,
     info: Option<core::Info>,
@@ -44,6 +53,8 @@ struct Event {
     ok: bool,
 }
 struct App {
+    history: diagnostics::History,
+    viewing: bool,
     tx: Sender<Event>,
     rx: Receiver<Event>,
     font: HFONT,
@@ -61,6 +72,8 @@ impl App {
     fn new(smoke: Option<PathBuf>) -> Self {
         let (tx, rx) = mpsc::channel();
         Self {
+            history: Default::default(),
+            viewing: false,
             tx,
             rx,
             font: null_mut(),
@@ -115,8 +128,17 @@ unsafe fn enable(h: HWND, a: &App) {
         for id in [BROWSE, FIND, CHECK, FOUND, TEXT, VOICE, PACK] {
             EnableWindow(child(h, id), (!a.busy) as i32);
         }
+        let vi = SendMessageW(child(h, VOICE), CB_GETCURSEL, 0, 0) as usize;
+        let can_mute = VOICES.get(vi).is_some_and(|v| crate::voice::supported(v.0));
+        EnableWindow(child(h, MUTE_CHINESE), (!a.busy && can_mute) as i32);
+        if !can_mute { SendMessageW(child(h, MUTE_CHINESE), BM_SETCHECK, 0, 0); }
+        set_text(child(h, MUTE_CHINESE), if can_mute { "미더빙 중국어 음성 끄기" } else { "중국어 선택 시 사용 안 함" });
         EnableWindow(child(h, ROOT), (!a.busy) as i32);
-        EnableWindow(child(h, CUSTOM), (!a.busy && a.valid) as i32);
+        let i = SendMessageW(child(h, TEXT), CB_GETCURSEL, 0, 0) as usize;
+        let korean = TEXTS.get(i).is_some_and(|t| t.0 == "ko-KR");
+        for id in [PACK_LABEL, PACK, 312] {
+            ShowWindow(child(h, id), if korean && !a.viewing { SW_SHOW } else { SW_HIDE });
+        }
         EnableWindow(child(h, APPLY), (!a.busy && a.valid) as i32);
         EnableWindow(child(h, FILES), (!a.busy && a.valid) as i32);
         EnableWindow(child(h, RESTORE), (!a.busy && a.managed) as i32);
@@ -138,9 +160,13 @@ unsafe fn layout(h: HWND, a: &mut App) {
                 1,
             );
         };
-        move_c(1, 32, 24, w - 208, 36);
+        let title_x = if app_icon(48).is_null() { 32 } else { 96 };
+        move_c(1, title_x, 20, w - 440 - title_x, 36);
+        move_c(LOG_TOGGLE, w - 296, 24, 120, 36);
+        move_c(LOG_COPY, w - 428, 24, 120, 36);
+        move_c(LOG_VIEW, 32, 96, w - 64, (r.bottom as f64 / scale) as i32 - 144);
         move_c(CHANGELOG, w - 164, 24, 132, 36);
-        move_c(5, 32, 64, w - 64, 24);
+        move_c(5, title_x, 56, w - 440 - title_x, 24);
         move_c(2, 48, 124, 120, 24);
         move_c(110, w - 76, 120, 28, 28);
         move_c(ROOT, 48, 160, w - 224, 36);
@@ -157,11 +183,12 @@ unsafe fn layout(h: HWND, a: &mut App) {
         move_c(4, 72 + half, 368, half - 40, 24);
         move_c(211, w - 76, 364, 28, 28);
         move_c(VOICE, 72 + half, 408, half, 192);
+        move_c(MUTE_CHINESE, 72 + half, 450, half, 28);
         move_c(RESTORE, 32, 496, 140, 40);
         move_c(311, 180, 502, 28, 28);
         let x = (w - 332) / 2;
-        move_c(PACK, x, 500, 150, 180);
-        move_c(CUSTOM, x + 160, 496, 136, 40);
+        move_c(PACK_LABEL, x, 505, 136, 30);
+        move_c(PACK, x + 144, 500, 150, 180);
         move_c(312, x + 304, 502, 28, 28);
         move_c(APPLY, w - 224, 496, 152, 40);
         move_c(310, w - 60, 502, 28, 28);
@@ -191,7 +218,7 @@ unsafe fn fonts(h: HWND, a: &mut App) {
             core::wide("맑은 고딕").as_ptr(),
         );
         a.heading = CreateFontW(
-            -(28 * a.dpi as i32 / 96),
+            -(25 * a.dpi as i32 / 96),
             0,
             0,
             0,
@@ -204,11 +231,11 @@ unsafe fn fonts(h: HWND, a: &mut App) {
             CLIP_DEFAULT_PRECIS as u32,
             CLEARTYPE_QUALITY as u32,
             DEFAULT_PITCH as u32,
-            core::wide("맑은 고딕").as_ptr(),
+            core::wide("Segoe UI Semibold").as_ptr(),
         );
         for id in [
             1, 2, 3, 4, 5, 110, 210, 211, 310, 311, 312, ROOT, BROWSE, FIND, CHECK, FOUND, FILES,
-            TEXT, VOICE, PACK, CHANGELOG, CUSTOM, APPLY, RESTORE, STATUS, VERSION, FOOTER, FILES,
+            TEXT, VOICE, PACK, CHANGELOG, LOG_TOGGLE, LOG_COPY, LOG_VIEW, PACK_LABEL, MUTE_CHINESE, APPLY, RESTORE, STATUS, VERSION, FOOTER, FILES,
         ] {
             SendMessageW(
                 child(h, id),
@@ -225,7 +252,21 @@ unsafe fn fonts(h: HWND, a: &mut App) {
         }
     }
 }
+unsafe fn show_log(h: HWND, a: &App) {
+    unsafe {
+        let i = SendMessageW(child(h, VOICE), CB_GETCURSEL, 0, 0) as usize;
+        let lang = VOICES.get(i).map_or("-", |v| v.0);
+        let on = SendMessageW(child(h, MUTE_CHINESE), BM_GETCHECK, 0, 0) == BST_CHECKED as isize;
+        let log = a.history.render(lang, on, a.busy);
+        set_text(child(h, LOG_VIEW), &log);
+        SendMessageW(child(h, LOG_VIEW), EM_SETSEL, 0, 0);
+    }
+}
+
 fn job(h: HWND, a: &mut App, action: i32, root: PathBuf, t: String, v: String) {
+    let fix = matches!(action, CUSTOM | APPLY) && crate::voice::supported(&v)
+        && unsafe { SendMessageW(child(h, MUTE_CHINESE), BM_GETCHECK, 0, 0) == BST_CHECKED as isize };
+    a.history.begin(action, &t, &v, fix);
     a.busy = true;
     unsafe {
         set_text(
@@ -241,10 +282,13 @@ fn job(h: HWND, a: &mut App, action: i32, root: PathBuf, t: String, v: String) {
     let tx = a.tx.clone();
     let handle = h as usize;
     thread::spawn(move || {
+        let started = std::time::Instant::now();
+        core::start_trace();
         let outcome = std::panic::catch_unwind(|| -> anyhow::Result<Event> {
             if action == FIND {
                 let paths = detect::discover();
                 return Ok(Event {
+                    trace: String::new(), elapsed: 0,
                     action,
                     paths,
                     info: None,
@@ -257,19 +301,16 @@ fn job(h: HWND, a: &mut App, action: i32, root: PathBuf, t: String, v: String) {
                     core::inspect(&root)?,
                     "설치 위치를 확인했습니다. 언어를 선택한 뒤 적용하세요.".into(),
                 ),
-                CUSTOM | REMOVE_CUSTOM => (
-                    core::custom(&root, &v, action == CUSTOM, &t)?,
-                    if action == CUSTOM {
-                        "커스텀 번역을 적용했습니다. 게임을 다시 실행하세요."
+                CUSTOM | APPLY => {
+                    let info = if action == CUSTOM {
+                        core::selected(&root, "ko-KR", &v, Some(&t), fix)?
                     } else {
-                        "커스텀 번역을 해제했습니다. 언어 설정은 유지됩니다."
-                    }
-                    .into(),
-                ),
-                APPLY => (
-                    core::apply(&root, &t, &v)?,
-                    "언어 설정을 저장했습니다. 게임을 다시 실행하세요.".into(),
-                ),
+                        core::selected(&root, &t, &v, None, fix)?
+                    };
+                    let mode = if action == CUSTOM { "커스텀 번역" } else { "언어 설정" };
+                    let message = format!("{mode} 적용 · 중국어 무음 {}건. 게임을 다시 실행하세요.", info.voice_mutes);
+                    (info, message)
+                }
                 RESTORE => {
                     core::restore(&root)?;
                     (
@@ -280,6 +321,7 @@ fn job(h: HWND, a: &mut App, action: i32, root: PathBuf, t: String, v: String) {
                 _ => anyhow::bail!("잘못된 작업"),
             };
             Ok(Event {
+                trace: String::new(), elapsed: 0,
                 action,
                 paths: vec![],
                 info: Some(info),
@@ -287,9 +329,10 @@ fn job(h: HWND, a: &mut App, action: i32, root: PathBuf, t: String, v: String) {
                 ok: true,
             })
         });
-        let e = match outcome {
+        let mut e = match outcome {
             Ok(Ok(e)) => e,
             Ok(Err(e)) => Event {
+                trace: String::new(), elapsed: 0,
                 action,
                 paths: vec![],
                 info: None,
@@ -297,6 +340,7 @@ fn job(h: HWND, a: &mut App, action: i32, root: PathBuf, t: String, v: String) {
                 ok: false,
             },
             Err(_) => Event {
+                trace: String::new(), elapsed: 0,
                 action,
                 paths: vec![],
                 info: None,
@@ -306,6 +350,8 @@ fn job(h: HWND, a: &mut App, action: i32, root: PathBuf, t: String, v: String) {
                 ok: false,
             },
         };
+        e.elapsed = started.elapsed().as_millis();
+        e.trace = core::take_trace();
         let _ = tx.send(e);
         unsafe {
             PostMessageW(handle as HWND, DONE, 0, 0);
@@ -324,13 +370,13 @@ fn help(id: i32) -> (&'static str, &'static str) {
         ),
         211 => (
             "음성 언어",
-            "텍스트와 별개로 일본어·한국어·영어·중국어를 선택합니다. 배경음악과 효과음은 변경하지 않습니다.",
+            "텍스트와 별개로 일본어·한국어·영어·중국어를 선택합니다. 미더빙 중국어 음성 끄기: 설치된 음성에서 중국어와 동일하고 중국어로 판별된 녹음만 무음 처리합니다. 대체 대사는 재생하지 않습니다. 체크를 풀고 다시 적용하면 해제됩니다.",
         ),
-        CHANGELOG => ("Changelog", "2026.12.25  |  게임 2.1.4.1 (247513)\n\n• 번역 추가 44건, 원문 변경 17건 반영\n• 모드명과 고유명사 통일 및 조사 교정\n• 보호 중·모듈 표시 및 누락된 변수 복구\n• 이전 버전 선택 시 교정 파일 자동 제거\n\n2026.12.20  |  게임 2.1.3.1 (245539)\n\n• 시즌 스토리 제목 및 동적 임무 7종 번역 추가\n• 안정 개머리판 및 석판거리 구성 키 표시 보완\n• 한국어 표시용 아이템 및 임무 사전 확장\n\n2026.12.18  |  게임 2.1.3.1 (245539)\n\n• 신규 모듈과 총기 부품, 의료품, 실드 설명을 갱신했습니다.\n• 맹수 테크놀로지와 시즌 임무에서 제목과 본문이 섞이던 문제를 수정했습니다.\n• 연속 임무 번호, 목표 수치와 문장 순서를 교정했습니다.\n• 비어 있던 안내 문구를 복구하고 캐릭터와 지역 이름을 통일했습니다.\n• 기존 12.18 사용자도 같은 날짜를 선택해 다시 적용할 수 있습니다.\n\n2026.12.12\n\n• 한국어 커스텀 번역과 로비·공통 UI 번역을 추가했습니다.\n\n※ 번역 패치는 음성 파일을 변경하지 않습니다."),
+        CHANGELOG => ("변경 내역", "v1.3.2  |  FateLanguageSwitch\n• 프로그램 이름과 창 아이콘을 변경했습니다.\n\nv1.3.1  |  미더빙 중국어 음성 끄기\n• 기존 대체 보정 대신 설치본의 음성 목록을 대조합니다.\n• 언어별 무음 처리 결과는 상세 로그에서 확인하세요.\n\nv1.3.0  |  한국어 교정판 2027.01.01\n• 무기 스킨·상점·RUSH 등 86개 키와 임무 수치 교정\n• 호환되는 설치본의 화면 문구 18곳 교정\n\nv1.2.9  |  상세 로그\n• 작업 단계, 오류, 음성 연결 목록을 확인하고 전체 복사할 수 있습니다.\n\nv1.2.8  |  음성 언어 전환\n• 음성을 바꿔도 보정 체크 상태를 유지하며 새 언어의 보정 목록을 사용합니다.\n\nv1.2.7  |  음성 보정 확대\n• 민디 Q 종료에 영어·한국어 발동 음성을 재사용합니다.\n• 일본어·영어 RUSH 회복 안내를 보정합니다. 특수 버전 목소리는 유지합니다.\n\nv1.2.6  |  민디 Q 종료 음성\n• 일본어 보정에서 Q 종료·해제 3개에 전술 스킬 음성을 재사용합니다.\n\nv1.2.5  |  음성 우선순위\n• 선택한 언어 → 같은 행동의 예비 음성 → 중국어 순으로 연결합니다.\n\nv1.2.4  |  미더빙 중국어 음성 끄기 (실험)\n• 선택한 언어에 대체 후보가 있으면 로컬 보정을 켤 수 있습니다.\n\nv1.2.3  |  한국어 교정판\n• 언어 적용 시 한국어만 커스텀 번역을 선택할 수 있습니다.\n• 게임 버전과 빌드 번호에 관계없이 적용할 수 있습니다.\n\n2026.12.25  |  한국어 번역 교정\n\n• 번역 추가 44건, 원문 변경 17건 반영\n• 모드명과 고유명사 통일 및 조사 교정\n• 보호 중·모듈 표시 및 누락된 변수 복구\n• 이전 버전 선택 시 교정 파일 자동 제거\n\n2026.12.20  |  게임 2.1.3.1 (245539)\n\n• 시즌 스토리 제목 및 동적 임무 7종 번역 추가\n• 안정 개머리판 및 석판거리 구성 키 표시 보완\n• 한국어 표시용 아이템 및 임무 사전 확장\n\n2026.12.18  |  게임 2.1.3.1 (245539)\n\n• 신규 모듈과 총기 부품, 의료품, 실드 설명을 갱신했습니다.\n• 맹수 테크놀로지와 시즌 임무에서 제목과 본문이 섞이던 문제를 수정했습니다.\n• 연속 임무 번호, 목표 수치와 문장 순서를 교정했습니다.\n• 비어 있던 안내 문구를 복구하고 캐릭터와 지역 이름을 통일했습니다.\n• 기존 12.18 사용자도 같은 날짜를 선택해 다시 적용할 수 있습니다.\n\n2026.12.12\n\n• 한국어 커스텀 번역과 로비·공통 UI 번역을 추가했습니다.\n\n※ 번역 패치는 음성 파일을 변경하지 않습니다."),
         312 => ("커스텀 번역", core::TRANSLATIONS[0].notice),
         310 => (
             "언어 적용",
-            "게임을 종료한 뒤 적용하세요. 원본 파일 대신 추가 언어 PAK를 설치합니다. 다시 실행하면 선택한 설정을 불러옵니다.",
+            "한국어 텍스트를 선택하면 커스텀 번역 사용 여부를 묻습니다. 기본 한국어나 다른 언어를 적용하면 커스텀 번역이 해제됩니다.",
         ),
         _ => (
             "이전 상태 복구",
@@ -354,6 +400,22 @@ unsafe fn panel(dc: HDC, r: RECT, fill: u32, edge: u32, radius: i32) {
         DeleteObject(pen as _);
     }
 }
+unsafe fn app_icon(size: i32) -> HICON {
+    unsafe {
+        LoadImageW(GetModuleHandleW(null()), 101usize as *const u16, IMAGE_ICON,
+            size, size, LR_SHARED) as HICON
+    }
+}
+unsafe fn window_icons(h: HWND, dpi: u32) {
+    unsafe {
+        for (role, metric) in [(ICON_SMALL, SM_CXSMICON), (ICON_BIG, SM_CXICON)] {
+            let icon = app_icon(GetSystemMetricsForDpi(metric, dpi));
+            if !icon.is_null() {
+                SendMessageW(h, WM_SETICON, role as usize, icon as isize);
+            }
+        }
+    }
+}
 unsafe fn paint(h: HWND, a: &App) {
     unsafe {
         let mut ps: PAINTSTRUCT = std::mem::zeroed();
@@ -364,7 +426,7 @@ unsafe fn paint(h: HWND, a: &App) {
         FillRect(dc, &r, b);
         DeleteObject(b as _);
         let n = |x: i32| x * a.dpi as i32 / 96;
-        for (top, bottom) in [(104, 336), (348, 464)] {
+        for (top, bottom) in [(104, 336), (348, 486)] {
             panel(
                 dc,
                 RECT {
@@ -378,19 +440,10 @@ unsafe fn paint(h: HWND, a: &App) {
                 n(16),
             );
         }
-        // A small accent rule anchors the product header, not a logo.
-        let b = CreateSolidBrush(color(0xea7d24));
-        FillRect(
-            dc,
-            &RECT {
-                left: n(32),
-                top: n(94),
-                right: n(80),
-                bottom: n(97),
-            },
-            b,
-        );
-        DeleteObject(b as _);
+        let icon = app_icon(n(48));
+        if !icon.is_null() {
+            DrawIconEx(dc, n(32), n(26), icon, n(48), n(48), 0, null_mut(), DI_NORMAL);
+        }
         EndPaint(h, &ps);
     }
 }
@@ -452,7 +505,7 @@ unsafe fn smoke_report(h: HWND, a: &App, path: &PathBuf) {
         let mut all = true;
         for id in [
             1, 2, 3, 4, 5, VERSION, ROOT, BROWSE, FIND, CHECK, FOUND, FILES, TEXT, VOICE, PACK,
-            CHANGELOG, CUSTOM, APPLY, RESTORE, 110, 210, 211, 310, 311, 312, STATUS, FOOTER,
+            CHANGELOG, LOG_TOGGLE, LOG_COPY, LOG_VIEW, PACK_LABEL, MUTE_CHINESE, APPLY, RESTORE, 110, 210, 211, 310, 311, 312, STATUS, FOOTER,
         ] {
             let c = child(h, id);
             let mut r: RECT = std::mem::zeroed();
@@ -472,7 +525,7 @@ unsafe fn smoke_report(h: HWND, a: &App, path: &PathBuf) {
             all &= fits;
             controls.push(serde_json::json!({"id":id,"x":p.x,"y":p.y,"width":width,"height":height,"within_client":fits}));
         }
-        let report = serde_json::json!({"window_created":true,"logo_enabled":false,"footer_text":text(child(h,FOOTER)),"controls_within_client":all,"dpi":a.dpi,"text_choices":SendMessageW(child(h,TEXT),CB_GETCOUNT,0,0),"voice_choices":SendMessageW(child(h,VOICE),CB_GETCOUNT,0,0),"controls":controls});
+        let report = serde_json::json!({"window_created":true,"logo_enabled":!app_icon(48).is_null(),"caption":text(h),"name":text(child(h,1)),"footer_text":text(child(h,FOOTER)),"controls_within_client":all,"dpi":a.dpi,"text_choices":SendMessageW(child(h,TEXT),CB_GETCOUNT,0,0),"voice_choices":SendMessageW(child(h,VOICE),CB_GETCOUNT,0,0),"controls":controls});
         let _ = std::fs::write(path, serde_json::to_vec_pretty(&report).unwrap_or_default());
     }
 }
@@ -481,7 +534,7 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         if msg == WM_NCCREATE {
             let c = &*(l as *const CREATESTRUCTW);
             SetWindowLongPtrW(h, GWLP_USERDATA, c.lpCreateParams as isize);
-            return 1;
+            return DefWindowProcW(h, msg, w, l);
         }
         let p = GetWindowLongPtrW(h, GWLP_USERDATA) as *mut App;
         if p.is_null() {
@@ -491,9 +544,16 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
         match msg {
             WM_CREATE => {
                 a.dpi = GetDpiForWindow(h).max(96);
-                add(h, 1, "STATIC", "Fate Trigger", SS_LEFT);
-                add(h, CHANGELOG, "BUTTON", "Changelog", BS_OWNERDRAW as u32 | WS_TABSTOP);
-                add(h, 5, "STATIC", "텍스트와 음성, 원하는 언어로", SS_LEFT);
+                window_icons(h, a.dpi);
+                add(h, 1, "STATIC", "FateLanguageSwitch", SS_LEFT);
+                add(h, LOG_TOGGLE, "BUTTON", "상세 로그", BS_OWNERDRAW as u32 | WS_TABSTOP);
+                add(h, LOG_COPY, "BUTTON", "전체 복사", BS_OWNERDRAW as u32 | WS_TABSTOP);
+                let view = add(h, LOG_VIEW, "EDIT", "", (ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL) as u32 | WS_VSCROLL | WS_TABSTOP);
+                SendMessageW(view, EM_SETLIMITTEXT, 2_000_000, 0);
+                ShowWindow(view, SW_HIDE);
+                ShowWindow(child(h, LOG_COPY), SW_HIDE);
+                add(h, CHANGELOG, "BUTTON", "변경 내역", BS_OWNERDRAW as u32 | WS_TABSTOP);
+                add(h, 5, "STATIC", "페이트 트리거 텍스트·음성 설정", SS_LEFT);
                 add(h, 2, "STATIC", "게임 위치", SS_LEFT);
                 add(h, 3, "STATIC", "텍스트 언어", SS_LEFT);
                 add(h, 4, "STATIC", "음성 언어", SS_LEFT);
@@ -552,13 +612,8 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                     "이전 상태 복구",
                     BS_OWNERDRAW as u32 | WS_TABSTOP,
                 );
-                add(
-                    h,
-                    CUSTOM,
-                    "BUTTON",
-                    "커스텀 번역",
-                    BS_OWNERDRAW as u32 | WS_TABSTOP,
-                );
+                add(h, MUTE_CHINESE, "BUTTON", "미더빙 중국어 음성 끄기", BS_AUTOCHECKBOX as u32 | WS_TABSTOP);
+                add(h, PACK_LABEL, "STATIC", "커스텀 번역 날짜", SS_LEFT);
                 add(h, STATUS, "STATIC", "게임 위치를 선택하세요.", SS_LEFT);
                 add(h, VERSION, "STATIC", "", SS_LEFT);
                 add(h, FOOTER, "STATIC", "made by corsair", SS_LEFT);
@@ -625,6 +680,7 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             }
             WM_DPICHANGED => {
                 a.dpi = (w & 0xffff) as u32;
+                window_icons(h, a.dpi);
                 let r = &*(l as *const RECT);
                 SetWindowPos(
                     h,
@@ -674,6 +730,26 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             WM_COMMAND => {
                 let id = (w & 0xffff) as i32;
                 let notification = ((w >> 16) & 0xffff) as u32;
+                if id == LOG_TOGGLE {
+                    a.viewing = !a.viewing;
+                    for item in [2, 3, 4, 110, 210, 211, 310, 311, 312, ROOT, BROWSE, FIND, CHECK, FOUND,
+                        FILES, TEXT, VOICE, PACK, PACK_LABEL, MUTE_CHINESE, APPLY, RESTORE, STATUS, VERSION] {
+                        ShowWindow(child(h, item), if a.viewing { SW_HIDE } else { SW_SHOW });
+                    }
+                    for item in [LOG_VIEW, LOG_COPY] {
+                        ShowWindow(child(h, item), if a.viewing { SW_SHOW } else { SW_HIDE });
+                    }
+                    set_text(child(h, LOG_TOGGLE), if a.viewing { "설정으로" } else { "상세 로그" });
+                    if a.viewing { show_log(h, a); }
+                    enable(h, a);
+                    return 0;
+                }
+                if id == LOG_COPY && a.viewing {
+                    let view = child(h, LOG_VIEW);
+                    SendMessageW(view, EM_SETSEL, 0, -1);
+                    SendMessageW(view, WM_COPY, 0, 0);
+                    return 0;
+                }
                 if [110, 210, 211, 310, 311, 312, CHANGELOG].contains(&id) {
                     let (title, body) = if id == 312 {
                         let idx = SendMessageW(child(h, PACK), CB_GETCURSEL, 0, 0) as usize;
@@ -698,10 +774,15 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                 if id == ROOT && notification == EN_CHANGE {
                     a.valid = false;
                     a.managed = false;
+                    SendMessageW(child(h, MUTE_CHINESE), BM_SETCHECK, 0, 0);
                     enable(h, a);
                     return 0;
                 }
                 if a.busy {
+                    return 0;
+                }
+                if matches!(id, TEXT | VOICE) && notification == CBN_SELCHANGE {
+                    enable(h, a);
                     return 0;
                 }
                 if id == FILES {
@@ -746,39 +827,42 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                     }
                     return 0;
                 }
-                if [FIND, CHECK, APPLY, RESTORE, CUSTOM].contains(&id) {
+                if [FIND, CHECK, APPLY, RESTORE].contains(&id) {
                     let root = PathBuf::from(text(child(h, ROOT)));
                     let ti = SendMessageW(child(h, TEXT), CB_GETCURSEL, 0, 0) as usize;
                     let vi = SendMessageW(child(h, VOICE), CB_GETCURSEL, 0, 0) as usize;
-                    let t = TEXTS.get(ti).unwrap_or(&TEXTS[0]);
+                    let Some(t) = TEXTS.get(ti) else { return 0 };
                     let v = VOICES.get(vi).unwrap_or(&VOICES[0]);
-                    if id == CUSTOM {
+                    let note = if SendMessageW(child(h, MUTE_CHINESE), BM_GETCHECK, 0, 0) == BST_CHECKED as isize {
+                        "\n\n미더빙 중국어 음성은 다른 대사로 바꾸지 않고 무음 처리합니다. 언어 미확인 녹음은 유지합니다."
+                    } else { "" };
+                    if id == APPLY && t.0 == "ko-KR" {
                         let idx = SendMessageW(child(h, PACK), CB_GETCURSEL, 0, 0) as usize;
                         let Some(pack) = core::TRANSLATIONS.get(idx) else {
                             return 0;
                         };
                         let date = pack.date;
                         let msg = format!(
-                            "예: {date} 한국어 커스텀 번역 적용 (음성: {})\n아니요: 커스텀 번역만 해제\n취소: 변경하지 않음",
+                            "한국어 커스텀 번역을 사용하시겠습니까?\n\n음성: {}\n예: {date} 커스텀 번역 적용\n아니요: 기본 한국어 적용 (커스텀 번역 해제)\n취소: 변경하지 않음{note}",
                             v.1
                         );
-                        let action = match MessageBoxW(
+                        let (action, selection) = match MessageBoxW(
                             h,
                             core::wide(msg).as_ptr(),
                             core::wide("커스텀 번역").as_ptr(),
                             MB_YESNOCANCEL | MB_ICONQUESTION | MB_DEFBUTTON3,
                         ) {
-                            IDYES => CUSTOM,
-                            IDNO => REMOVE_CUSTOM,
+                            IDYES => (CUSTOM, date),
+                            IDNO => (APPLY, t.0),
                             _ => return 0,
                         };
-                        job(h, a, action, root, date.into(), v.0.into());
+                        job(h, a, action, root, selection.into(), v.0.into());
                         return 0;
                     }
                     if id == APPLY || id == RESTORE {
                         let prompt = if id == APPLY {
                             format!(
-                                "텍스트: {}\n음성: {}\n\n선택한 설정을 적용하시겠습니까?",
+                                "텍스트: {}\n음성: {}\n\n선택한 설정을 적용하시겠습니까?\n적용 중인 한국어 커스텀 번역은 해제됩니다.{note}",
                                 t.1, v.1
                             )
                         } else {
@@ -802,6 +886,7 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
             DONE => {
                 while let Ok(e) = a.rx.try_recv() {
                     a.busy = false;
+                    a.history.finish(&e);
                     if e.action == FIND && e.ok {
                         a.candidates = e.paths;
                         SendMessageW(child(h, FOUND), CB_RESETCONTENT, 0, 0);
@@ -841,6 +926,7 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                                     info.version, info.repo_build_id, info.pak_count
                                 ),
                             );
+                            SendMessageW(child(h, MUTE_CHINESE), BM_SETCHECK, usize::from(info.mute_chinese), 0);
                             a.valid = true;
                             a.managed = info.tool_managed;
                             if let Some(t) = info.current_text
@@ -867,6 +953,7 @@ unsafe fn wnd_impl(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
                         }
                     }
                     enable(h, a);
+                    if a.viewing { show_log(h, a); }
                 }
                 0
             }
@@ -920,14 +1007,15 @@ pub fn run(smoke: Option<PathBuf>) -> anyhow::Result<()> {
         cls.hInstance = inst;
         cls.lpszClassName = name.as_ptr();
         cls.hCursor = LoadCursorW(null_mut(), IDC_ARROW);
-        cls.hIcon = LoadIconW(null_mut(), IDI_APPLICATION);
+        cls.hIcon = app_icon(GetSystemMetricsForDpi(SM_CXICON, GetDpiForSystem()));
+        if cls.hIcon.is_null() { cls.hIcon = LoadIconW(null_mut(), IDI_APPLICATION); }
         cls.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
         anyhow::ensure!(RegisterClassW(&cls) != 0, "창 클래스를 만들 수 없습니다.");
         let mut app = Box::new(App::new(smoke));
         let h = CreateWindowExW(
             0,
             name.as_ptr(),
-            core::wide(concat!("Fate Trigger 언어 설정", " v", env!("CARGO_PKG_VERSION"))).as_ptr(),
+            core::wide("FateLanguageSwitch").as_ptr(),
             WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
             CW_USEDEFAULT,
             CW_USEDEFAULT,

@@ -4,6 +4,8 @@ mod core;
 mod detect;
 mod gui;
 mod pak;
+mod voice;
+mod hud_source;
 use anyhow::{Context, Result, bail};
 use std::{fs, path::PathBuf};
 fn cli(args: &[String]) -> Result<serde_json::Value> {
@@ -41,7 +43,12 @@ fn cli(args: &[String]) -> Result<serde_json::Value> {
             let root = PathBuf::from(args.get(1).context("게임 경로가 필요합니다.")?);
             let t = args.get(2).context("텍스트 코드가 필요합니다.")?;
             let v = args.get(3).context("음성 코드가 필요합니다.")?;
-            Ok(serde_json::json!({"ok":true,"info":core::apply(&root,t,v)?}))
+            let fix = match &args[4..] {
+                [] => false,
+                [flag] if flag == "--mute-chinese" => true,
+                _ => bail!("지원하지 않는 적용 옵션입니다."),
+            };
+            Ok(serde_json::json!({"ok":true,"info":core::selected(&root,t,v,None,fix)?}))
         }
         Some("--restore") => {
             core::restore(&PathBuf::from(
@@ -97,7 +104,7 @@ fn main() {
             windows_sys::Win32::UI::WindowsAndMessaging::MessageBoxW(
                 std::ptr::null_mut(),
                 core::wide(format!("{e:#}")).as_ptr(),
-                core::wide("실행 오류").as_ptr(),
+                core::wide("FateLanguageSwitch 실행 오류").as_ptr(),
                 windows_sys::Win32::UI::WindowsAndMessaging::MB_OK
                     | windows_sys::Win32::UI::WindowsAndMessaging::MB_ICONERROR,
             );

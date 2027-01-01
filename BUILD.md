@@ -1,4 +1,4 @@
-# 빌드
+# FateLanguageSwitch 빌드
 
 Windows x64, MSVC C++ 빌드 도구와 Windows SDK, Rust MSVC 툴체인이 필요합니다.
 검증 환경: Rust 1.93.1, MSVC 14.44.35207. Cargo.lock에 전이 의존성을 고정했습니다.
@@ -16,7 +16,7 @@ cargo +1.93.1 build --release --locked
 
 소스 구성:
 - src/main.rs: GUI 진입점 및 진단 CLI
-- src/gui.rs: 네이티브 Win32 UI, 도움말, 로고 없는 제작자 문구
+- src/gui.rs: 네이티브 Win32 UI, 도움말, 창 제목, 아이콘, 제작자 문구
 - src/detect.rs: 설치 위치 검색
 - src/core.rs: 설치 구조 검사, 적용, 백업, 복원
 - src/pak.rs: 언어 상수 변경 및 암호화 PAK 생성/검증
@@ -38,5 +38,14 @@ Start-Process .\target\x86_64-pc-windows-msvc\release\FateLanguageTool.exe -Argu
 ## v1.2.2 한국어 교정 레이어
 - 2026.12.25 버전은 2026.12.20 번역을 재사용합니다. 한국어 교정 파일은 `assets/20261225/` 한 곳에서만 내장됩니다. 기본 파일 두 개를 이 폴더에 복사하지 마세요.
 - Cargo.lock과 assets를 포함해 빌드하세요. 프로젝트에는 생성한 EXE, 추가 릴리스 ZIP, 검증 폴더나 target 디렉터리를 커밋하지 않습니다.
-- 게임 빌드 247513에서 기존 한국어 설정이 있는 경우 `--update-ko "<GAME_ROOT>"`로 기존 음성을 유지하며 최신 번역을 적용할 수 있습니다. 설치 전에 게임을 종료하세요.
+- 게임 빌드 번호와 관계없이 기존 한국어 설정이 있는 경우 `--update-ko "<GAME_ROOT>"`로 기존 음성을 유지하며 최신 번역을 적용할 수 있습니다. 설치 전에 게임을 종료하세요.
 - 변경 전과 후에 `--inspect "<GAME_ROOT>"`로 적용 언어와 음성을 확인하세요. 이전 날짜로 바꿀 때 식별할 수 없는 교정 파일은 덮어쓰거나 제거하지 않습니다.
+
+## Optional Chinese fallback mute
+Use --apply GAME_ROOT TEXT VOICE --mute-chinese for ja, ko or en. The retired --voice-fix switch is not an alias. No old opt-in is inherited. Omit the switch to remove managed voice changes. No voice input hashes or game build constraints are used. Keep the overlay journal and translation verification separate.
+src/voice_index.rs reads installed base and patch directories; src/voice.rs joins localized Sound objects by bank and ID and compares complete WEM bytes. Only identical pairs with Chinese labels use the silence generator. No action redirection, global volume change or embedded audio. The sorted voice_language.bin cache consists of 13-byte records: little-endian RIFF length, sample count and rate (u32), then a Chinese flag (u8) from local language analysis. Refresh labels for new recordings; metadata alone does not prove speech language. Leave unknowns unchanged. Run cargo test --locked and --ui-smoke; check both states, Chinese exclusion and migration. Do not distribute generated overlays.
+
+v1.3.0: January reuses December resources via src/january.rs and assets/20270101. The HUD manifest contains source spans and translated constants only. Build the optional UI layer from local inputs at application time; verify both full and text-only receipts. Run cargo test --locked and --ui-smoke. Never distribute generated overlays.
+
+## Windows resources
+Build in a Windows SDK developer shell or set RC to the full path of rc.exe. Set FLS_ICON to a local .ico for a private build. Without it the application uses the default window icon. Do not commit game icons or publish private builds. Keep the Cargo target and settings directory named FateLanguageTool. The local display filename is FateLanguageSwitch.exe.
