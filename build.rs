@@ -16,9 +16,12 @@ fn main() {
     };
     let v = env!("CARGO_PKG_VERSION");
     let numbers = v.replace('.', ",");
+    println!("cargo:rerun-if-changed=src/history.rc");
+    let history = include_str!("src/history.rc");
     let rc = format!(
         r#"#pragma code_page(65001)
 {icon}
+{history}
 1 VERSIONINFO
 FILEVERSION {numbers},0
 PRODUCTVERSION {numbers},0

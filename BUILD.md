@@ -49,3 +49,13 @@ v1.3.0: January reuses December resources via src/january.rs and assets/20270101
 
 ## Windows resources
 Build in a Windows SDK developer shell or set RC to the full path of rc.exe. Set FLS_ICON to a local .ico for a private build. Without it the application uses the default window icon. Do not commit game icons or publish private builds. Keep the Cargo target and settings directory named FateLanguageTool. The local display filename is FateLanguageSwitch.exe.
+
+### Item labels (1.3.3)
+
+The January UI module resolves item spans and weapon/skin pairs using the existing Korean labels.
+The names.bin delta stores six item table edits followed by a matching Game.locres CRC update.
+Each record has a little-endian u32 filename length, filename, two 32-byte SHA-256 digests
+(input and output), a u32 delta length and an apply_delta stream. Only local compatible tables
+are used. A changed or missing table drops the entire group independently of the HUD edits.
+Test the four combinations in an isolated fixture and retain recognition of the prior two overlays
+for upgrades and removal. The build does not require an installed game.

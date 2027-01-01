@@ -155,8 +155,8 @@ fn variant(name: &str) -> bool {
     name.strip_prefix("AKB_VO_Hero")
         .is_some_and(|n| n.contains('_'))
 }
-pub fn load(paths: &[PathBuf], code: &str) -> Result<Plan> {
-    let lang = language(code).context("중국어 음성은 무음 처리하지 않습니다.")?;
+// Use the same layer order for voice and item data, but collect only the requested records.
+pub(crate) fn installed_index(paths: &[PathBuf], lang: Option<&str>) -> Result<Index> {
     let mut index = Index::default();
     let mut sources = paths
         .iter()
@@ -178,8 +178,14 @@ pub fn load(paths: &[PathBuf], code: &str) -> Result<Plan> {
     for p in sources {
         index
             .add(p, lang)
-            .with_context(|| format!("음성 색인: {}", p.display()))?;
+            .with_context(|| format!("리소스 색인: {}", p.display()))?;
     }
+    Ok(index)
+}
+
+pub fn load(paths: &[PathBuf], code: &str) -> Result<Plan> {
+    let lang = language(code).context("중국어 음성은 무음 처리하지 않습니다.")?;
+    let mut index = installed_index(paths, Some(lang))?;
     let prefix = format!("{ROOT}{lang}/");
     let banks = index
         .banks

@@ -385,7 +385,7 @@ const PROOF_UPDATE: (&str, &[u8]) = (
 );
 pub const TRANSLATIONS: &[Translation] = &[Translation {
     date: january::DATE,
-    notice: "비공식 한국어 번역입니다. 1월 1일 교정판은 무기 스킨·RUSH·상점 등 86개 키와 임무 수치를 수정합니다. 화면 문구 18곳은 설치된 파일이 호환될 때만 추가 교정합니다. 결과는 상세 로그에서 확인하세요.",
+    notice: "비공식 한국어 번역입니다. 1월 1일 교정판은 무기 스킨·RUSH·상점 등 86개 키와 임무 수치를 수정합니다. 무기명과 스킨명을 함께 표시할 때도 번역합니다. 이름 표와 화면 문구 18곳은 설치 파일이 호환될 때 추가 교정합니다. 결과는 상세 로그에서 확인하세요.",
     files: UPDATED_FILES,
 }, Translation {
     date: PROOF_DATE,
@@ -446,7 +446,9 @@ fn configure(path: &Path, voice: &str, on: bool, date: &str, standard: Option<&s
     let latest = if on && date == january::DATE {
         let source = overlay(&root).with_file_name("pakchunk0-Windows.pak");
         if source.try_exists()? { no_reparse(&root, &source)?; }
-        Some(january::package(PROOF_UPDATE.1, &source)?)
+        let paths = pak_files(&root)?;
+        for file in &paths { no_reparse(&root, file)?; }
+        Some(january::package(PROOF_UPDATE.1, &source, &paths)?)
     } else { None };
     let correction = latest.as_deref().or_else(|| (on && date == PROOF_DATE).then_some(PROOF_UPDATE.1));
     let targets = pack.files.into_iter().map(|(n, b)| (n, on.then_some(b)))
@@ -459,7 +461,8 @@ fn configure(path: &Path, voice: &str, on: bool, date: &str, standard: Option<&s
             let bytes = fs::read(&path)?;
             let known = if name == PROOF_UPDATE.0 {
                 bytes.as_slice() == PROOF_UPDATE.1 || matches!(pak::sha256(&bytes).as_str(),
-                    PROOF_PREVIEW_SHA256 | january::BASIC | january::FULL)
+                    PROOF_PREVIEW_SHA256 | january::LEGACY_BASIC | january::LEGACY_FULL |
+                    january::BASIC | january::HUD | january::NAMES | january::FULL)
             } else {
                 previous_dec18(name, &bytes) || TRANSLATIONS.iter().any(|x|
                     x.files.iter().any(|(n, b)| *n == name && *b == bytes.as_slice()))

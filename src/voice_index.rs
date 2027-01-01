@@ -71,19 +71,21 @@ fn entry(data: &[u8], loc: u32, file: usize) -> Result<Entry> {
     let size = field(30)?;
     ensure!(
         bits >> 22 & 1 == 1 && (1..=32 * 1024 * 1024).contains(&size),
-        "음성 항목 형식 오류"
+        "리소스 항목 형식 오류"
     );
     Ok(Entry { file, offset, size })
 }
 #[derive(Default)]
 pub struct Index {
     files: Vec<File>,
+    pub tables: BTreeMap<String, Entry>,
     pub banks: BTreeMap<String, Entry>,
     pub media: BTreeMap<(bool, u32), Entry>,
     pub names: BTreeMap<u32, String>,
 }
 impl Index {
-    pub fn add(&mut self, path: &Path, lang: &str) -> Result<()> {
+    pub fn add(&mut self, path: &Path, language: Option<&str>) -> Result<()> {
+        let lang = language.unwrap_or_default();
         let mut f = File::open(path)?;
         f.seek(SeekFrom::End(-512))?;
         let mut tail = [0; 512];
@@ -128,6 +130,19 @@ impl Index {
             for _ in 0..num(&mut d)? {
                 let name = string(&mut d)?;
                 let loc = num(&mut d)?;
+                if language.is_none() {
+                    if folder == "S1Game/Content/DataTable/"
+                        && matches!(name.rsplit_once('.'), Some(("DT_ItemUniqueInfo" | "DT_ItemConfig" | "DT_IngameWeapon", "uasset" | "uexp")))
+                    {
+                        if loc == 0x80000000 {
+                            self.tables.remove(&name);
+                        } else {
+                            self.tables.insert(name, entry(entries, loc, id)?);
+                            keep = true;
+                        }
+                    }
+                    continue;
+                }
                 if event
                     && name.starts_with("AKE_Play_VO_")
                     && let Some(tag) = name.strip_suffix(".uexp")
@@ -176,7 +191,7 @@ impl Index {
         let method = num(&mut a)?;
         ensure!(
             size == r.size && method <= 1,
-            "음성 압축 형식 또는 길이 오류"
+            "리소스 압축 형식 또는 길이 오류"
         );
         let mut ranges = Vec::new();
         if method == 1 {
@@ -196,9 +211,9 @@ impl Index {
         }
         let mut flags = [0; 5];
         f.read_exact(&mut flags)?;
-        ensure!(flags[0] & 1 == 1, "음성 헤더 형식 오류");
+        ensure!(flags[0] & 1 == 1, "리소스 헤더 형식 오류");
         if method == 0 {
-            ensure!(packed == size, "미압축 음성 크기 오류");
+            ensure!(packed == size, "미압축 리소스 크기 오류");
             let mut data = region(f, r.offset + 53, size.next_multiple_of(16))?;
             data.truncate(size as usize);
             return Ok(data);
@@ -206,7 +221,7 @@ impl Index {
         let bs = word(&flags[1..])? as usize;
         ensure!(
             bs > 0 && ranges.len() == (size as usize).div_ceil(bs),
-            "음성 블록 크기 오류"
+            "리소스 블록 크기 오류"
         );
         let mut bytes = vec![0; size as usize];
         let mut decoder = oozextract::Extractor::new();
@@ -218,7 +233,7 @@ impl Index {
             )?;
             let got = decoder
                 .read_from_slice(&block[..n as usize], out)
-                .map_err(|e| anyhow::anyhow!("음성 압축 해제 실패: {e}"))?;
+                .map_err(|e| anyhow::anyhow!("리소스 압축 해제 실패: {e}"))?;
             ensure!(got == out.len(), "압축 해제 길이 오류");
         }
         Ok(bytes)
